@@ -863,3 +863,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .equip-copiar-campo{flex-shrink:0;width:30px;height:30px;min-height:30px;padding:4px}
 .equip-copiar-campo:disabled{opacity:.35}
 @media(max-width:700px){.ficha-equipamentos-matchcode{flex-direction:column;align-items:stretch}.ficha-equipamentos-grade dl{grid-template-columns:1fr}}
+
+/* Visão geral: estoque primeiro, três categorias independentes. */
+.indicadores-operacao.kpis.indicadores-pecas{grid-template-columns:repeat(3,minmax(0,1fr))}
+.indicadores-operacao.kpis.indicadores-acompanhamento{grid-template-columns:repeat(2,minmax(0,1fr))}
+.indicadores-pecas .kpi-operacional,.indicadores-acompanhamento .kpi-operacional{min-height:246px}
+.indicadores-pecas .kpi-rotulo{max-width:none}
+.indicadores-pecas .kpi-rmdf{--tom:var(--warn-ink)}
+.kpi-rmdf .kpi-arte{background-position:0 0}
+.kpi-rmdf .kpi-imagem::after{background:linear-gradient(90deg,color-mix(in srgb,var(--surface) 96%,transparent),color-mix(in srgb,var(--surface) 82%,transparent))}
+.termometro-fatores>.termometro-fator:last-child:nth-child(3){grid-column:1/-1}
+@media(max-width:1099px){.indicadores-operacao.kpis.indicadores-pecas{grid-template-columns:repeat(2,minmax(0,1fr))}.indicadores-pecas>.kpi-rmdf{grid-column:1/-1}}
+@media(max-width:600px){.indicadores-operacao.kpis.indicadores-pecas,.indicadores-operacao.kpis.indicadores-acompanhamento{grid-template-columns:minmax(0,1fr)}.indicadores-pecas .kpi-operacional,.indicadores-acompanhamento .kpi-operacional{min-height:228px}.indicadores-pecas>.kpi-rmdf{grid-column:auto}}
+@media(max-width:480px){.termometro-fatores{grid-template-columns:minmax(0,1fr)}}

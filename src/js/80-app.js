@@ -242,6 +242,8 @@ const ACOES = {
     Object.assign(UI.us, { aba: "pendentes", status: el.dataset.status || "todas", faixa: null, tid: "", regiao: "", busca: "", pagina: 1 });
     UI.us.sel.clear(); irPara("usadas");
   },
+  "painel-novas": () => { Object.assign(UIconsultaNovas,{filtros:{...FILTROS_CONSULTA,tipo:"novas",origem:"atual"},pagina:1,visao:"pecas",ordem:"tecnico",avancados:false}); irPara("novas"); },
+  "painel-rmdf": () => { Object.assign(UIrmdf,{regiao:"",busca:"",status:"todas",aba:"pendentes",pagina:1}); irPara("rmdf"); },
   "painel-estoque": () => { Object.assign(UI.es, { regiao: "", status: "", busca: "" }); irPara("estoque"); },
   "painel-cobrancas": (el) => abrirCobrancasPainel(el.dataset.aba || "cobrar"),
   "termometro-abrir": el => abrirFatorTermometro(el.dataset.fator || el.dataset.prioridade),

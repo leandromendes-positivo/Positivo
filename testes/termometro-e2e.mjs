@@ -17,12 +17,20 @@ try {
   await instalarAgendaTeste(page);
   assert.equal(await page.evaluate(() => situacaoOperacao().nivel), 'incompleta');
   assert.equal(await page.locator('.termometro-marcador').count(), 0);
+  assert.deepEqual(await page.locator('.indicadores-pecas .kpi-rotulo').allTextContents(),['Peças novas','Peças usadas','Peças RMDF']);
+  assert.deepEqual(await page.locator('.indicadores-pecas .kpi-valor').allTextContents(),['—','—','—']);
+  assert.equal(await page.locator('[data-fator="respostas"]').count(),0);
   await page.setInputFiles('#entrada-topo', fs.readdirSync('exemplos').filter(f => f.endsWith('.csv')).map(f => path.resolve('exemplos', f)));
   await page.waitForFunction(() => UI.im.resultado);
   await page.evaluate(() => { window.__estoqueTermometro = JSON.stringify(E); irPara('painel'); });
   assert.equal(await page.evaluate(() => situacaoOperacao().nivel), 'critica');
+  assert.deepEqual(await page.locator('.indicadores-pecas .kpi-valor').allTextContents(),await page.evaluate(()=>[fmtNum(somar(E.novas,i=>i.qtd)),fmtNum(somar(E.usadas,i=>i.qtd)), '—']));
+  for(const [classe,destino] of [['estoque','novas'],['usadas','usadas'],['rmdf','rmdf']]){
+    await page.locator('.indicadores-pecas .kpi-'+classe).click();assert.equal(await page.evaluate(()=>UI.pagina),destino);
+    await page.evaluate(()=>irPara('painel'));
+  }
   assert.deepEqual(await page.locator('[data-fator="usadas"] .termometro-detalhes b').allTextContents(), ['5','3','2'], 'o detalhamento separa prazo, atraso comum e crítico');
-  assert.equal(await page.locator('.termometro-frentes > strong').innerText(), '2 / 4');
+  assert.equal(await page.locator('.termometro-frentes > strong').innerText(), '2 / 3');
   await page.locator('.termometro-criterios summary').focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('.termometro-criterios').getAttribute('open'), '');
@@ -73,8 +81,9 @@ try {
     await registrarCobranca(t.tid, { canal: 'whatsapp', previsao: '', obs: '', itens: [i], tipo: 'novas' });
   });
   assert.equal(await page.evaluate(() => situacaoOperacao().semRetorno), 1);
-  assert.equal(await page.evaluate(() => situacaoOperacao().nivel), 'atencao');
-  await page.evaluate(() => renderizar(true)); await page.locator('[data-fator="respostas"]').click();
+  assert.equal(await page.evaluate(() => situacaoOperacao().nivel), 'controlada','e-mail não altera mais o termômetro visual');
+  assert.equal(await page.locator('[data-fator="respostas"]').count(),0);
+  await page.evaluate(()=>{Object.assign(UI.cob,{tipo:'todas',aba:'respostas',resposta:'pendentes',somenteMeus:false,foco:'',regiao:'',busca:''});irPara('cobrancas');});
   assert.equal(await page.locator('.resposta-cartao').count(), 1);
   await page.evaluate(async () => {
     const { tid, k } = __itemTermometro, i = novasParaCobranca(derivar().mapa.get(tid)).find(i => i.k === k);
@@ -84,7 +93,7 @@ try {
   await page.evaluate(() => {
     window.__CP_AGORA = '2026-10-06T12:00:00'; Object.values(E.indice.arquivos).forEach(f => f.em = hojeISO()+'T09:00:00'); mudou();
   });
-  assert.equal(await page.evaluate(() => situacaoOperacao().nivel), 'atencao');
+  assert.equal(await page.evaluate(() => situacaoOperacao().nivel), 'controlada','resposta atrasada permanece em Cobranças');
   await page.evaluate(async () => {
     const { tid, k } = __itemTermometro; await agendarComEmailTeste([novasParaCobranca(derivar().mapa.get(tid)).find(i => i.k === k)], '2026-10-07');
   });
@@ -121,6 +130,7 @@ try {
       await page.locator('.termometro-operacao').scrollIntoViewIfNeeded();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       assert.equal(await page.locator('.termometro-operacao').evaluate(e => e.scrollWidth > e.clientWidth), false);
+      assert.equal(await page.locator('.indicadores-pecas').evaluate(e => e.scrollWidth > e.clientWidth), false);
       assert.equal(await page.locator('.termometro-marcador').evaluate(e => getComputedStyle(e).animationName), 'none');
       assert.equal(await page.locator('.termometro-microbarra > i').first().evaluate(e => getComputedStyle(e).animationName), 'none');
       await page.locator('.termometro-criterios summary').click();

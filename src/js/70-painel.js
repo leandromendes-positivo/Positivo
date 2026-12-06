@@ -75,20 +75,39 @@ function boasVindas() {
 
 const UIpainel = { tabelas: new Set(), fila: "cobrar", dia: "", agendaVencidas: false, mapaModo: "usadas", regiao: "", periodo: 30, zoom: 1 };
 
+// Os três saldos são físicos, independentes do limite de novas e das filas de cobrança.
+function cardsTiposPecasPainel(D){
+  const estoque=estoqueConhecidoPainel(D);
+  const base=tipo=>{
+    const relatorios=D.frescor.filter(f=>f.tipo===tipo);
+    const validos=relatorios.filter(f=>f.em&&(!E.indice.gruposBloqueados?.[tipo+':'+f.regiao])&&(E.indice.integridade!==1||E.indice.arquivos?.[tipo+':'+f.regiao]?.hashRigoroso));
+    return {conhecida:validos.length>0,parcial:validos.length<relatorios.length,regioes:validos.map(f=>f.regiao),suspensa:relatorios.some(f=>E.indice.gruposBloqueados?.[tipo+':'+f.regiao]),legada:!!E.integridadeObrigatoria&&E.indice.integridade!==1};
+  };
+  const montar=(tipo,rotulo,lista,ic,classe,acao,rodape)=>{
+    const b=base(tipo),qtd=somar(lista,i=>i.qtd),conhecida=b.conhecida||lista.length>0;
+    const atrasadas=somar(lista.filter(i=>tipo==='novas'?i.dias>i.prazo:i.atrasada),i=>i.qtd);
+    const sub=conhecida?plural(new Set(lista.map(i=>i.tid)).size,'técnico com peças','técnicos com peças')+(b.legada?' · base anterior à validação':b.suspensa?' · há relatórios suspensos':b.parcial?' · base parcial':''):(b.suspensa?'Relatórios suspensos · conferir importação':'Aguardando relatório de '+rotulo.toLowerCase());
+    const partes=tipo==='novas'?[{nome:'Dentro do limite',valor:b.conhecida?estoque.dentro.length:null,cor:'good'},{nome:'Em excesso',valor:b.conhecida?estoque.acima.length:null,cor:'serious'},{nome:'Sem limite',valor:b.conhecida?estoque.semLimite.length:null,cor:'muted'}]:[{nome:'No prazo',valor:conhecida?Math.max(0,qtd-atrasadas):null,cor:'good'},{nome:'Em atraso',valor:conhecida?atrasadas:null,cor:'crit'}];
+    return kpiOperacional({tipo:classe,rotulo,valor:conhecida?fmtNum(qtd):'—',unidade:'peças com técnicos',sub:esc(sub),legenda:tipo==='novas'?'Técnicos por limite de estoque':'Peças por prazo',partes,rodape,acao,icone:ic});
+  };
+  const novas=D.tecnicos.flatMap(t=>t.novasLinhas);
+  return '<section class="kpis indicadores-operacao indicadores-pecas" aria-label="Estoque por tipo de peça">'+
+    montar('novas','Peças novas',novas,'caixa','estoque','data-acao="painel-novas"','Ver peças novas')+
+    montar('usadas','Peças usadas',D.itens,'retorno','usadas','data-acao="painel-usadas"','Ver peças usadas')+
+    montar('rmdf','Peças RMDF',D.rmdf,'alerta','rmdf','data-acao="painel-rmdf"','Ver peças RMDF')+
+    '</section>';
+}
+
 function renderPainel() {
   const D = derivar();
-  if (!E.usadas.length && !E.novas.length && !E.rmdf.length && !E.devolucoes.length && !E.movimentos.length && !D.frescor.some(f => f.em)) return leituraOperacional(D) + termometroOperacao(D) + boasVindas();
+  if (!E.usadas.length && !E.novas.length && !E.rmdf.length && !E.devolucoes.length && !E.movimentos.length && !D.frescor.some(f => f.em)) return '<div class="painel-operacao">'+cardsTiposPecasPainel(D)+leituraOperacional(D)+termometroOperacao(D)+boasVindas()+'</div>';
   const k = D.kpi, cfg = D.cfg;
-  const ant = historicoAnterior(), at = ant && ant.tot;
   const previstas = somar(k.previsoesHoje, (i) => i.qtd);
-  const estoque = estoqueConhecidoPainel(D);
   const operacao = indicadoresOperacionais(D);
   const agenda = agendaDoPainel(D);
   const indicadores = [
-    kpiOperacional({ tipo: "usadas", rotulo: "Usadas e RMDF pendentes", valor: fmtNum(k.retornos), unidade: `${fmtNum(k.usadas)} usadas · ${fmtNum(k.rmdf)} RMDF`, sub: at ? delta(k.retornos, at.retornos ?? at.usadas, true, ant.data) : temPrazosPersonalizados() ? 'Prazos personalizados por técnico' : `Prazo de devolução: ${cfg.prazo} dias`, legenda: "Peças por prazo", partes: [{ nome: "No prazo", valor: k.retornos - k.atrasadas, cor: "good" }, { nome: "Em atraso", valor: k.atrasadas, cor: "crit" }], rodape: "Consultar pendências", acao: 'data-acao="painel-cobrancas" data-aba="todos"', icone: "retorno" }),
     kpiOperacional({ tipo: "cobrancas", rotulo: "Técnicos para cobrar", valor: fmtNum(k.cobrarTecnicos), unidade: "técnicos na fila", sub: `${plural(k.cobrarPecas, "peça exige", "peças exigem")} acompanhamento`, legenda: "Contatos da fila de hoje", partes: [{ nome: "Sem contato", valor: operacao.semContatoHoje, cor: "crit" }, { nome: "Contatados", valor: k.cobrarTecnicos - operacao.semContatoHoje, cor: "good" }], rodape: "Abrir cobranças", acao: 'data-acao="painel-cobrancas" data-aba="cobrar"', icone: "sino" }),
     kpiOperacional({ tipo: "devolucoes", rotulo: "Devoluções previstas hoje", valor: fmtNum(previstas), unidade: "peças previstas", sub: `${plural(new Set(k.previsoesHoje.map((i) => i.tid)).size, "técnico com compromisso", "técnicos com compromisso")}`, legenda: "Peças na agenda de 7 dias", partes: [{ nome: "Hoje", valor: previstas, cor: "warn" }, { nome: "Próximos dias", valor: somar(agenda.slice(1), (d) => d.qtd), cor: "series-1" }], rodape: "Conferir previsões", acao: 'data-acao="painel-cobrancas" data-aba="previsoes"', icone: "calendario" }),
-    kpiOperacional({ tipo: "estoque", rotulo: "Peças novas com técnicos", valor: estoque.temRelatorio ? fmtNum(estoque.total) : "—", unidade: "peças em estoque", sub: estoque.temRelatorio ? `${plural(estoque.tecnicos.length, "técnico acompanhado", "técnicos acompanhados")}` : "Importe a planilha de peças novas", legenda: estoque.temRelatorio ? "Técnicos por limite de estoque" : "Sem relatório de estoque", partes: [{ nome: "Dentro", valor: estoque.temRelatorio ? estoque.dentro.length : null, cor: "good" }, { nome: "Em excesso", valor: estoque.temRelatorio ? estoque.acima.length : null, cor: "serious" }, { nome: "Sem limite", valor: estoque.temRelatorio ? estoque.semLimite.length : null, cor: "muted" }], rodape: "Analisar estoque", acao: 'data-acao="painel-estoque"', icone: "caixa" }),
   ];
   const botaoTabela = (id) => `<button class="btn fantasma pequeno" data-acao="alternar-tabela" data-grafico="${id}">${icone(UIpainel.tabelas.has(id) ? "grafico" : "tabela")}${UIpainel.tabelas.has(id) ? "Gráfico" : "Tabela"}</button>`;
   const tab = (id, corpo, tabela) => UIpainel.tabelas.has(id) ? tabela : corpo;
@@ -96,8 +115,9 @@ function renderPainel() {
   const hist = historicoDoPainel();
   const evolucao = hist.length > 1 ? `<div class="grafico" data-grafico="evolucao"></div>` : `<div class="historico-inicial">${icone("grafico")}<strong>${hist.length ? "Histórico iniciado" : "Ainda sem importações neste período"}</strong><p>A evolução será exibida após a importação de relatórios em dias diferentes.</p>${hist.length ? `<span>${fmtData(hist[0].data)} · ${plural((hist[0].tot.retornos ?? hist[0].tot.usadas), "peça pendente", "peças pendentes")}</span>` : ""}</div>`;
   return `<div class="painel-operacao">
+    ${cardsTiposPecasPainel(D)}
     ${leituraOperacional(D)}
-    <div class="kpis kpis-4 indicadores-operacao">${indicadores.join("")}</div>
+    <div class="kpis indicadores-operacao indicadores-acompanhamento">${indicadores.join("")}</div>
     ${termometroOperacao(D)}${faixaGestao(D)}${barraPrioridade(D)}${avisoAtualizacao(D)}
     <div class="grade-operacao">${filaHoje(D)}${mapaOperacao(D)}</div>
     ${agendaDevolucoes(D)}

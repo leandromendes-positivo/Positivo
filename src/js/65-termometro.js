@@ -18,10 +18,9 @@ function situacaoOperacao(D = derivar()) {
     motivo = criticas ? `${plural(criticas, 'peça ultrapassou', 'peças ultrapassaram')} o dobro do prazo de devolução.`
       : vencidas ? `${plural(vencidas, 'peça permanece', 'peças permanecem')} no inventário após a previsão combinada.`
       : `${fmtNum1(taxa * 100)}% das peças usadas e RMDF estão acima do prazo.`;
-  } else if (atrasadas || semRetorno || excesso) {
+  } else if (atrasadas || excesso) {
     nivel = 'atencao';
     motivo = atrasadas ? `${plural(atrasadas, 'peça está', 'peças estão')} em atraso. Priorize a cobrança e confirme a devolução por e-mail.`
-      : semRetorno ? `${plural(semRetorno, 'técnico precisa', 'técnicos precisam')} de acompanhamento por e-mail: falta formalizar a cobrança ou registrar a resposta.`
       : `${plural(excesso, 'técnico ultrapassou', 'técnicos ultrapassaram')} o limite de peças novas. Avalie o recolhimento do excedente.`;
   } else if (!importadas || desatualizadas) {
     nivel = 'incompleta';
@@ -68,7 +67,7 @@ function detalhesTermometro(itens) {
 }
 
 function termometroOperacao(D) {
-  const s = situacaoOperacao(D), afetadas = [s.atrasadas,s.vencidas,s.semRetorno,s.excesso].filter(Boolean).length;
+  const s = situacaoOperacao(D), afetadas = [s.atrasadas,s.vencidas,s.excesso].filter(Boolean).length;
   const nomes = {controlada:'Controlada',atencao:'Em atenção',critica:'Crítica',incompleta:'Sem avaliação'};
   const temTipo = tipo => D.frescor.some(f => f.tipo === tipo && f.em);
   const atual = tipo => D.frescor.length && D.frescor.filter(f => !tipo || f.tipo === tipo).every(f => f.em && f.dias === 0);
@@ -82,10 +81,6 @@ function termometroOperacao(D) {
       leitura:s.agendadas ? `${fmtNum(s.vencidas)} de ${fmtNum(s.agendadas)} peças agendadas` : 'Nenhuma devolução agendada',
       grafico:barraTermometro([[s.vencidas,'crit']],s.agendadas,`${s.vencidas} de ${s.agendadas} peças agendadas estão com previsão vencida`),
       detalhes:detalhesTermometro([['Usadas',s.vencidasUsadas],['Novas',s.vencidasNovas],['RMDF',s.vencidasRmdf]]),nota:s.vencidas ? 'A data passou; o saldo segue em aberto.' : s.agendadas ? 'Compromissos dentro das datas combinadas.' : 'Registre as previsões confirmadas por e-mail.'},
-    {id:'respostas',nome:'Pendências por e-mail',valor:s.semRetorno,unidade:'técnicos',icone:'email',conhecido:s.importadas > 0,atual:atual(),
-      leitura:'Responsáveis contados sem duplicação',
-      grafico:`<span class="termometro-espera">${icone('relogio')}${s.maiorEspera ? `Maior espera: ${plural(s.maiorEspera,'dia','dias')}` : s.formalizar ? 'Falta enviar a cobrança formal' : 'Nenhuma resposta em atraso'}</span>`,
-      detalhes:detalhesTermometro([['Sem resposta',s.aguardando],['Sem e-mail formal',s.formalizar]]),nota:'Um técnico pode estar nas duas situações.'},
     {id:'excesso',nome:'Acima do limite',valor:s.excesso,unidade:'técnicos',icone:'caixa',conhecido:temTipo('novas'),atual:atual('novas'),
       leitura:s.tecnicosComLimite ? `${fmtNum(s.excesso)} de ${fmtNum(s.tecnicosComLimite)} técnicos com limite` : 'Nenhum técnico com limite acompanhado',
       grafico:barraTermometro([[s.excesso,'warn']],s.tecnicosComLimite,`${s.excesso} de ${s.tecnicosComLimite} técnicos estão acima do limite`),
@@ -93,7 +88,6 @@ function termometroOperacao(D) {
   ];
   const prioridade = s.atrasadas ? {titulo:'Priorize as peças usadas e RMDF em atraso',fator:'usadas',botao:'Conferir peças'}
     : s.vencidas ? {titulo:'Retome as devoluções com prazo vencido',fator:'vencidas',botao:'Rever previsões'}
-    : s.semRetorno ? {titulo:'Conclua a formalização por e-mail',fator:'respostas',botao:'Acompanhar respostas'}
     : s.excesso ? {titulo:'Recolha ou redistribua o estoque excedente',fator:'excesso',botao:'Analisar estoque'}
     : s.nivel === 'incompleta' ? {titulo:'Atualize a base para concluir a avaliação'} : {titulo:'Mantenha a rotina de acompanhamento'};
   // A ação sugerida acompanha o motivo que definiu a faixa mais grave.
@@ -103,7 +97,7 @@ function termometroOperacao(D) {
     <div class="termometro-corpo"><div class="termometro-visao">
       <div class="termometro-situacao"><span class="termometro-selo"><i></i>${s.nivel === 'incompleta' ? 'DADOS INSUFICIENTES' : 'SITUAÇÃO ATUAL'}</span><h3>${nomes[s.nivel]}</h3><p>${s.nivel === 'critica' ? 'Exige ação prioritária' : s.nivel === 'atencao' ? 'Há pendências para regularizar' : s.nivel === 'controlada' ? 'Rotina dentro dos critérios' : 'Atualize as planilhas'}</p></div>
       <div class="termometro-escala" role="img" aria-label="Termômetro: ${nomes[s.nivel]}. ${esc(s.motivo)}">${mostradorTermometro(s.nivel)}<div class="termometro-rotulos" aria-hidden="true">${[['controlada','Controlada'],['atencao','Atenção'],['critica','Crítica']].map(([id,nome])=>`<span class="${s.nivel===id?'atual':''}"><i class="faixa-${id}"></i>${nome}</span>`).join('')}</div></div>
-      <div class="termometro-frentes"><strong>${s.importadas ? afetadas : '—'}<small> / 4</small></strong><span>frentes com pendências<small>${s.desatualizadas || !s.importadas ? 'Leitura condicionada à atualização da base' : 'A faixa mais grave define a situação'}</small></span></div>
+      <div class="termometro-frentes"><strong>${s.importadas ? afetadas : '—'}<small> / 3</small></strong><span>frentes com pendências<small>${s.desatualizadas || !s.importadas ? 'Leitura condicionada à atualização da base' : 'A faixa mais grave define a situação'}</small></span></div>
     </div>
     <div class="termometro-fatores">${pontos.map((p,n) => {
       const nivel = !p.conhecido ? 'incompleta' : p.valor ? p.critico ? 'critica' : 'atencao' : p.atual ? 'controlada' : 'incompleta';
@@ -118,7 +112,7 @@ function termometroOperacao(D) {
     }).join('')}</div></div>
     <div class="termometro-prioridade"><span class="termometro-prioridade-icone">${icone(afetadas ? 'alerta' : s.nivel === 'incompleta' ? 'arquivo' : 'ok')}</span><div><span class="termometro-prioridade-rotulo">${afetadas ? 'PRÓXIMA AÇÃO' : 'ACOMPANHAMENTO'}</span><h3>${prioridade.titulo}</h3><p>${esc(s.motivo)}</p></div>${prioridade.fator ? `<button class="btn" data-acao="termometro-abrir" data-prioridade="${prioridade.fator}">${prioridade.botao}${icone('seta')}</button>` : s.nivel === 'incompleta' && podeAdministrar() ? `<button class="btn" data-acao="ir" data-pagina="importar">${icone('upload')}Importar planilhas</button>` : ''}</div>
     <footer class="termometro-rodape"><div class="termometro-base"><span>${icone(s.desatualizadas || !s.importadas ? 'relogio' : 'ok')}${!s.importadas ? 'Sem planilhas importadas' : s.desatualizadas ? 'Base parcial ou desatualizada' : 'Base atualizada hoje'}</span><div>${['usadas','novas',...(D.frescor.some(f=>f.tipo==='rmdf')?['rmdf']:[])].map(tipo=>{const fs=D.frescor.filter(f=>f.tipo===tipo),qtd=fs.filter(f=>f.em&&f.dias===0).length;return `<span class="termometro-frescor ${fs.length&&qtd===fs.length?'completa':''}"><i></i>${tipo==='rmdf'?'RMDF':tipo==='usadas'?'Usadas':'Novas'}<b>${qtd}/${fs.length}</b> hoje</span>`;}).join('')}</div></div>
-      <details class="termometro-criterios"><summary>${icone('info')}Como a situação é definida${icone('baixo')}</summary><div class="termometro-regras"><div><strong><i class="faixa-controlada"></i>Controlada</strong><p>Planilhas de hoje completas e nenhum desvio nas quatro frentes acompanhadas.</p></div><div><strong><i class="faixa-atencao"></i>Atenção</strong><p>Alguma usada ou RMDF em atraso, pendência por e-mail ou técnico acima do limite de novas.</p></div><div><strong><i class="faixa-critica"></i>Crítica</strong><p>25% ou mais das usadas e RMDF atrasadas, alguma peça acima do dobro do prazo ou alguma previsão vencida.</p></div></div><p>Os prazos e limites personalizados são respeitados. Uma previsão futura não apaga o atraso real da peça. E-mails sem resposta registrada entram no dia seguinte; avisos por WhatsApp sem cobrança formal entram imediatamente. Menos de 10 peças novas está dentro do limite padrão. O limite se aplica a todos os técnicos acompanhados.</p><p>Prevalece a faixa mais grave. As barras mostram quantidades da última base disponível; o medidor representa uma categoria, não uma nota percentual. Planilhas ausentes ou antigas impedem confirmar que a operação está controlada.</p></details>
+      <details class="termometro-criterios"><summary>${icone('info')}Como a situação é definida${icone('baixo')}</summary><div class="termometro-regras"><div><strong><i class="faixa-controlada"></i>Controlada</strong><p>Planilhas de hoje completas e nenhum desvio nas três frentes acompanhadas.</p></div><div><strong><i class="faixa-atencao"></i>Atenção</strong><p>Alguma usada ou RMDF em atraso ou técnico acima do limite de novas.</p></div><div><strong><i class="faixa-critica"></i>Crítica</strong><p>25% ou mais das usadas e RMDF atrasadas, alguma peça acima do dobro do prazo ou alguma previsão vencida.</p></div></div><p>Os prazos e limites personalizados são respeitados. Uma previsão futura não apaga o atraso real da peça. O acompanhamento de respostas por e-mail permanece na área de Cobranças. Menos de 10 peças novas está dentro do limite padrão. O limite se aplica a todos os técnicos acompanhados.</p><p>Prevalece a faixa mais grave. As barras mostram quantidades da última base disponível; o medidor representa uma categoria, não uma nota percentual. Planilhas ausentes ou antigas impedem confirmar que a operação está controlada.</p></details>
     </footer>
   </section>`;
 }

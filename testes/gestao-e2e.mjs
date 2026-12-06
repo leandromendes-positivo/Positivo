@@ -20,7 +20,7 @@ try {
   await page.locator('[data-nav="painel"]').click();
   await page.waitForFunction(() => document.fonts.status === 'loaded');
   await page.locator('.kpi-arte').first().evaluate(async (e) => { const img = new Image(); img.src = getComputedStyle(e).backgroundImage.slice(5,-2); await img.decode(); });
-  assert.equal(await page.locator('.kpi-operacional').count(), 4);
+  assert.equal(await page.locator('.kpi-operacional').count(), 5);
   const ordem = await page.evaluate(() => {
     const p = document.querySelector('.indicadores-operacao').getBoundingClientRect();
     const fila = document.querySelector('.cartao-fila').getBoundingClientRect();

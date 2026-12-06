@@ -51,6 +51,33 @@ try{
  await fichaEquip.locator('[data-equip-copiar=""][data-equip-campo=""]').click();
  const copias=await admin.evaluate(()=>window.__equipCopias);
  assert.equal(copias[0],'0012912');assert.match(copias[1],/Capacidade de armazenamento: 512 GB/);assert.doesNotMatch(copias[1],/CELULAR CORPORATIVO/);assert.match(copias[2],/000123XYZ/);assert.match(copias[3],/NOTEBOOK CORPORATIVO/);assert.match(copias[3],/CELULAR CORPORATIVO/);
+ // A ficha em Pessoas deve consultar exatamente os mesmos equipamentos, sem segunda gravação.
+ await admin.evaluate(()=>fichaPessoa({nome:'ANA PORTAL',matricula:'FICHA-EQ',regiao:'PR',area:'tecnico',ativo:true}));
+ const fichaPessoaModal=admin.locator('.ficha-colaborador-modal');
+ const submenu=fichaPessoaModal.locator('.pessoa-ficha-submenu');
+ assert.equal(await submenu.locator('[data-pessoa-aba="dados"]').getAttribute('aria-selected'),'true');
+ assert.equal(await fichaPessoaModal.locator('.pessoa-equipamentos-painel').isVisible(),false);
+ await submenu.locator('[data-pessoa-aba="equipamentos"]').click();
+ const equipPessoa=fichaPessoaModal.locator('.pessoa-equipamentos-painel');
+ await equipPessoa.getByText('0012912',{exact:true}).waitFor();await equipPessoa.getByText('000123XYZ',{exact:true}).waitFor();
+ assert.equal(await fichaPessoaModal.locator('.pessoas-ficha').isVisible(),false);
+ await equipPessoa.locator('[data-equip-copiar="notebook"][data-equip-campo="ti"]').click();
+ assert.equal(await admin.evaluate(()=>window.__equipCopias.at(-1)),'0012912');
+ await equipPessoa.locator('[data-acao="editar-equipamentos-tecnico"]').click();
+ const editarPessoa=admin.locator('[data-equip-form]');await editarPessoa.waitFor();
+ assert.equal(await editarPessoa.locator('[name="notebook_armazenamento"]').inputValue(),'512 GB');
+ await editarPessoa.locator('[name="notebook_hostname"]').fill('PC-ATUALIZADO');
+ await admin.locator('[data-equip-salvar]').click();await editarPessoa.waitFor({state:'detached'});
+ await equipPessoa.getByText('PC-ATUALIZADO',{exact:true}).waitFor();
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).notebook.hostname),'PC-ATUALIZADO');
+ await submenu.locator('[data-pessoa-aba="dados"]').click();assert.equal(await fichaPessoaModal.locator('.pessoas-ficha').isVisible(),true);
+ await fichaPessoaModal.locator('.modal-topo [data-fechar]').click();
+ await admin.evaluate(()=>fichaPessoa({nome:'SEM CORRESPONDENCIA',matricula:'FICHA-SEM-EQ',regiao:'PR',area:'tecnico',ativo:true}));
+ await fichaPessoaModal.locator('[data-pessoa-aba="equipamentos"]').click();
+ await fichaPessoaModal.getByText('Não foi encontrado um cadastro operacional',{exact:false}).waitFor();
+ assert.equal(await fichaPessoaModal.locator('[data-acao="editar-equipamentos-tecnico"]').count(),0);
+ await fichaPessoaModal.locator('.modal-topo [data-fechar]').click();
+
 
  await admin.evaluate(()=>irPara('usuarios'));
  await admin.locator('[data-acao="novo-acesso-tecnico"]').click();await admin.locator('.modal [name="email"]').fill('ana@empresa.com');await admin.locator('.modal [name="gerarSenha"]').uncheck();await admin.locator('.modal [name="tecnicoId"]').selectOption('PR--ANA_PORTAL');await admin.locator('.modal [data-salvar]').click();

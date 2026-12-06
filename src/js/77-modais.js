@@ -234,7 +234,7 @@ function modalPrevisao(itens, titulo) {
 }
 
 /** Cadastro do técnico: nome de exibição, tipo, limite próprio, contato. */
-function modalTecnico(tid, focarPrazos = false, abaInicial = 'geral') {
+function modalTecnico(tid, focarPrazos = false, abaInicial = 'geral', aoSalvarEquipamentos = null) {
   exigirAdministrador();
   const D = derivar();
   const t = D.mapa.get(tid);
@@ -273,7 +273,7 @@ function modalTecnico(tid, focarPrazos = false, abaInicial = 'geral') {
     </details></div>${formularioEquipamentosTecnico()}`,
     rodape: `<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-salvar>Salvar</button><button class="btn prim" data-equip-salvar hidden disabled>Salvar equipamentos</button>`,
   });
-  prepararEquipamentosTecnico(m,tid,abaInicial);
+  prepararEquipamentosTecnico(m,tid,abaInicial,aoSalvarEquipamentos);
   const acaoSituacao=m.el.querySelector('.tecnico-situacao-admin .tecnico-relacao-acao');
   acaoSituacao?.addEventListener('click',async e=>{
     e.preventDefault();e.stopPropagation();

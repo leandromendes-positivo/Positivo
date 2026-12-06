@@ -60,7 +60,7 @@ async function salvarEquipamentosTecnico(tid,campos,versao){
 function formularioEquipamentosTecnico(){
  return '<section class="cadastro-tecnico-painel" id="tec-painel-equip" role="tabpanel" aria-labelledby="tec-tab-equip" data-tec-painel="equipamentos" hidden><div class="equipamentos-intro"><h3>Equipamentos corporativos</h3><p>Registre os equipamentos sob responsabilidade deste técnico. Os dados não são substituídos por novas planilhas de peças.</p></div><p data-equip-status role="status">Selecione a aba para consultar.</p><button type="button" class="btn pequeno" data-equip-recarregar hidden>Tentar novamente</button><form class="form" data-equip-form hidden>'+Object.entries(CAMPOS_EQUIPAMENTOS).map(([tipo,campos])=>'<fieldset class="equipamento-grupo"><legend>'+(tipo==='notebook'?'Notebook':'Celular')+'</legend><div class="campos-2">'+campos.map(([k,rotulo,max,placeholder])=>'<label class="campo"><span>'+esc(rotulo)+'</span>'+(tipo==='notebook'&&k==='armazenamento'?seletorArmazenamentoEquipamento():'<input type="text" name="'+tipo+'_'+k+'" maxlength="'+max+'" autocomplete="off" placeholder="'+esc(placeholder)+'">')+'</label>').join('')+'</div></fieldset>').join('')+'<p class="nota">Campos não informados podem ficar em branco. Identificadores são armazenados como texto, inclusive zeros à esquerda.</p><p role="alert" data-equip-erro></p></form></section>';
 }
-function prepararEquipamentosTecnico(m,tid,abaInicial='geral'){
+function prepararEquipamentosTecnico(m,tid,abaInicial='geral',aoSalvarEquipamentos=null){
  const form=m.el.querySelector('[data-equip-form]'),status=m.el.querySelector('[data-equip-status]'),retry=m.el.querySelector('[data-equip-recarregar]'),save=m.el.querySelector('[data-equip-salvar]'),geral=m.el.querySelector('[data-salvar]'),abas=[...m.el.querySelectorAll('[data-tec-aba]')];
  let versao=0,carregado=false,carregando=false,salvando=false;
  const carregar=async()=>{
@@ -90,7 +90,7 @@ function prepararEquipamentosTecnico(m,tid,abaInicial='geral'){
   if(!carregado||salvando||!form.reportValidity())return;
   const dados=Object.fromEntries(Object.entries(CAMPOS_EQUIPAMENTOS).map(([tipo,campos])=>[tipo,Object.fromEntries(campos.map(([k])=>[k,form.elements[tipo+'_'+k].value]))]));
   const erro=form.querySelector('[data-equip-erro]');erro.textContent='';salvando=true;save.disabled=true;
-  try{await salvarEquipamentosTecnico(tid,dados,versao);versao++;leiturasEquipamentosFicha.delete(identidadeAtual().uid+'|'+tid);toast('Equipamentos salvos.');m.fechar();if(UI.pagina==='tecnicos'&&UI.tid===tid)renderizar(true);}
+  try{await salvarEquipamentosTecnico(tid,dados,versao);versao++;leiturasEquipamentosFicha.delete(identidadeAtual().uid+'|'+tid);toast('Equipamentos salvos.');m.fechar();if(UI.pagina==='tecnicos'&&UI.tid===tid)renderizar(true);if(typeof aoSalvarEquipamentos==='function')aoSalvarEquipamentos();}
   catch(e){erro.textContent=e.code==='permission-denied'||e.code==='sem_permissao'?'Não foi possível salvar. Confira as permissões de administrador.':e.message;}
   finally{salvando=false;if(m.el.isConnected)save.disabled=!carregado;}
  };
@@ -122,9 +122,9 @@ function resumoEquipamentosFicha(d,tid){
  const copiar=(tipo,campo,rotulo,habilitado,classe='btn pequeno')=>'<button type="button" class="'+classe+'" data-equip-copiar="'+esc(tipo)+'" data-equip-campo="'+esc(campo)+'" title="'+esc(rotulo)+'" aria-label="'+esc(rotulo)+'" '+(habilitado?'':'disabled')+'>'+icone('copiar')+(campo?'':' '+esc(rotulo))+'</button>';
  return '<div class="ficha-equipamentos-matchcode"><div><strong>Matchcode de equipamentos</strong><small>Copie os dados cadastrados com um clique.</small></div>'+copiar('','','Copiar todos os equipamentos',preenchido)+'</div><div class="ficha-equipamentos-grade">'+grupos.map(([tipo,campos])=>'<article><div class="ficha-equipamentos-grupo"><h4>'+(tipo==='notebook'?'Notebook corporativo':'Celular corporativo')+'</h4>'+copiar(tipo,'',tipo==='notebook'?'Copiar notebook':'Copiar celular',temGrupo(tipo,campos))+'</div><dl>'+campos.map(([k,rotulo])=>'<div><dt>'+esc(rotulo)+'</dt><dd class="ficha-equipamentos-valor"><span>'+esc(valorCampoEquipamento(d,tipo,k)||'Não informado')+'</span>'+copiar(tipo,k,'Copiar '+rotulo,!!valorCampoEquipamento(d,tipo,k),'btn-icone equip-copiar-campo')+'</dd></div>').join('')+'</dl></article>').join('')+'</div><p class="nota ficha-equipamentos-nota">'+(preenchido?(d?.atualizadoEm?'Última atualização: '+esc(fmtDataHora(d.atualizadoEm)):'Dados cadastrados.'):'Nenhum equipamento cadastrado. Utilize Cadastrar / editar equipamentos para preencher os dados.')+'</p>';
 }
-async function prepararFichaEquipamentos(tid,forcar=false){
+async function prepararFichaEquipamentos(tid,forcar=false,raiz=document){
  if(!podeAdministrar())return;
- const painel=document.querySelector('[data-ficha-equipamentos]');
+ const painel=raiz.querySelector('[data-ficha-equipamentos]');
  if(!painel||painel.dataset.fichaEquipamentos!==tid)return;
  const alvo=painel.querySelector('[data-ficha-equip-dados]'),uid=identidadeAtual().uid,chave=uid+'|'+tid;
  const requisicao={};requisicoesEquipamentosFicha.set(alvo,requisicao);alvo.onclick=null;

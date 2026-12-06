@@ -28,7 +28,7 @@ const PAGINAS = {
   estoque: { titulo: "Estoque de novas", icone: "caixa", render: renderEstoque },
   tecnicos: { titulo: "Técnicos", icone: "pessoas", render: renderTecnicos },
   ferias: { titulo: "Férias da equipe", icone: "calendario", render: renderFerias, depois: prepararTelaFerias },
-  colaboradores: { admin: true, titulo: "Colaboradores cadastrados", icone: "pessoas", render: renderPessoas, depois: prepararPessoas },
+  colaboradores: { admin: true, titulo: "Colaboradores", icone: "pessoas", render: renderPessoas, depois: prepararPessoas },
   aniversariantes: { admin: true, titulo: "Aniversariantes", icone: "sino", render: renderAniversariantes, depois: prepararPessoas },
   "cadastros-ferias": { titulo: "Cadastros por ciclo de férias", nav: "Ciclos de férias", icone: "calendario", render: renderColaboradoresCadastrados, depois: prepararTelaFerias },
   relatorios: { titulo: "Relatórios", icone: "grafico", render: renderRelatorios },

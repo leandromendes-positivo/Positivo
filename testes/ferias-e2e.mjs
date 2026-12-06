@@ -76,7 +76,7 @@ try {
  const idC=await page.evaluate(()=>E.ferias.find(f=>f.matricula==='TESTE-C').id);
  assert.equal(await page.locator('.ferias-card [data-ferias="excluir"]').count(),0);
  assert.equal(await page.locator('.ferias-card [data-ferias="retirar"]').count(),0);
- await page.click('[data-nav="colaboradores"]');
+ await page.click('[data-nav="cadastros-ferias"]');
  await page.waitForFunction(()=>document.querySelectorAll('[data-colaborador]').length===3);
  await page.locator(`[data-ferias="retirar"][data-id="${idC}"]`).click();await page.click('[data-ok]');
  await page.waitForFunction(()=>E.ferias.find(f=>f.matricula==='TESTE-C').arquivado===true);
@@ -99,7 +99,7 @@ try {
   let desatualizado=false;try{await excluirCadastroFerias(antes);}catch(e){desatualizado=/outra sessão/.test(e.message);}
   return {desatualizado,presente:!!E.ferias.find(f=>f.id===antes.id)};
  });assert.deepEqual(exclusao,{desatualizado:true,presente:true});
- await page.click('[data-nav="colaboradores"]');
+ await page.click('[data-nav="cadastros-ferias"]');
  await page.waitForFunction(()=>document.querySelectorAll('[data-ferias="excluir"]').length===3);
  await page.locator(`[data-ferias="excluir"][data-id="${idC}"]`).click();
  assert.match(await page.locator('.texto-modal').innerText(),/Colaborador Fictício C/);
@@ -124,7 +124,7 @@ try {
  }
  // A standard user can consult but cannot edit, even by calling the save function.
  const permissao=await page.evaluate(async()=>{Acesso.modo='firebase';Acesso.perfil={ativo:true,perfil:'usuario'};try{await salvarFerias(E.ferias[0]);return false;}catch{return true;}});assert.equal(permissao,true);
- await page.evaluate(()=>irPara('colaboradores'));assert.equal(await page.locator('[data-ferias="novo"]').count(),0);
+ await page.evaluate(()=>irPara('cadastros-ferias'));assert.equal(await page.locator('[data-ferias="novo"]').count(),0);
  const exclusaoNegada=await page.evaluate(async()=>{try{await excluirCadastroFerias(E.ferias[0]);return false;}catch{return true;}});assert.equal(exclusaoNegada,true);
  assert.equal(await page.locator('[data-ferias="excluir"]').count(),0);
  assert.deepEqual(erros,[]);

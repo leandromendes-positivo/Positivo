@@ -1,0 +1,123 @@
+/* Cadastro privado por matrícula, separado dos ciclos de férias. */
+const CAMPOS_PESSOAS = [
+ ['Dados pessoais',[['nome','Nome completo'],['nascimento','Data de nascimento','date'],['email','E-mail','email'],['telefone','Telefone','tel']]],
+ ['Dados profissionais',[['matricula','Matrícula'],['regiao','Centro de Custo','regiao'],['admissao','Data de admissão','date'],['area','Área','area'],['localidade','Localidade','localidade'],['ativo','Situação','ativo']]],
+ ['Endereço residencial',[['cep','CEP'],['logradouro','Logradouro'],['numero','Número'],['complemento','Complemento'],['bairro','Bairro'],['cidade','Cidade'],['estado','Estado']]]
+];
+const UIPessoas={busca:'',regiao:'',situacao:'ativo',mes:''};
+function chavePessoa(m){return String(m||'').trim().toUpperCase();}
+function dataPessoaValida(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<=hojeISO()&&somaDias(d,0)===d;}
+function anosPessoa(d,hoje=hojeISO()){if(!d||!dataPessoaValida(d))return '—';return Number(hoje.slice(0,4))-Number(d.slice(0,4))-(hoje.slice(5)<d.slice(5)?1:0);}
+function diaAniversarioPessoa(nascimento,ano){if(!nascimento)return '';const md=nascimento.slice(5);return ano+'-'+(md==='02-29'&&somaDias(ano+'-02-28',1).slice(5)==='03-01'?'02-28':md);}
+function pessoasEquipe(){
+ const mapa=new Map();
+ for(const f of [...E.ferias].sort((a,b)=>Number(!!b.arquivado)-Number(!!a.arquivado)||comparar(a.ciclo,b.ciclo))){
+   const k=chavePessoa(f.matricula);if(!k)continue;
+   mapa.set(k,{matricula:k,nome:f.nome,regiao:ufFerias(f.regiao),area:f.area||'',localidade:localidadeFerias(f)||'',ativo:!f.arquivado,versao:0});
+ }
+ if(podeAdministrar())for(const p of E.pessoas||[]){if(p.id===chavePessoa(p.matricula))mapa.set(p.id,p);}
+ return [...mapa.values()].sort((a,b)=>comparar(a.nome,b.nome));
+}
+function aniversariantesPessoa(hoje=hojeISO()){
+ const ano=hoje.slice(0,4),prox=String(Number(ano)+1);
+ return pessoasEquipe().filter(p=>p.ativo&&dataPessoaValida(p.nascimento)).map(p=>{
+  const este=diaAniversarioPessoa(p.nascimento,ano),dia=este>=hoje?este:diaAniversarioPessoa(p.nascimento,prox);
+  return {...p,dia,este};
+ }).sort((a,b)=>comparar(a.dia,b.dia)||comparar(a.nome,b.nome));
+}
+async function carregarPessoasPrivadas(){
+ E.pessoas=[];E.pessoasErro='';
+ if(!podeAdministrar())return;
+ const uid=identidadeAtual().uid;
+ try{const docs=await Armazem.consultar('pessoas');if(podeAdministrar()&&identidadeAtual().uid===uid)E.pessoas=docs;}
+ catch(e){if(podeAdministrar()&&identidadeAtual().uid===uid)E.pessoasErro='Cadastro privado indisponível. Confira as regras de acesso e tente novamente.';}
+}
+function assinarPessoasPrivadas(){
+ if(!podeAdministrar())return;
+ let vigente=true;const uid=identidadeAtual().uid;
+ const parar=Armazem.ouvirColecao('pessoas',docs=>{
+   if(!vigente||!podeAdministrar()||identidadeAtual().uid!==uid)return;
+   E.pessoas=docs;E.pessoasErro='';mudou();
+ });
+ E.ouvintes.push(()=>{vigente=false;parar();});
+}
+function limparPessoasPrivadas(){E.pessoas=[];E.pessoasErro='';Object.assign(UIPessoas,{busca:'',regiao:'',situacao:'ativo',mes:''});}
+function pessoasMenu(atual){
+ return '<nav class="pessoas-menu" aria-label="Gestão de pessoas">'+[['colaboradores','pessoas','Colaboradores','Cadastro e matchcode'],['ferias','calendario','Controle de férias','Programação e ciclos'],['aniversariantes','sino','Aniversariantes','Datas e alertas']].filter(([id])=>id==='ferias'||podeAdministrar()).map(([id,ic,t,d])=>'<button type="button" class="pessoas-menu-item" data-acao="ir" data-pagina="'+id+'" aria-current="'+(atual===id?'page':'false')+'">'+icone(ic)+'<span><strong>'+t+'</strong><small>'+d+'</small></span></button>').join('')+'</nav>';
+}
+function pessoasAviso(){return E.pessoasErro?'<p role="alert" class="ferias-conflito">'+esc(E.pessoasErro)+'</p>':'';}
+function pessoasValor(p,k){
+ const v=p[k];if(k==='ativo')return v===false?'Inativo':'Ativo';
+ if(k==='nascimento'||k==='admissao')return v?fmtData(v):'';
+ if(k==='area')return AREAS_FERIAS[v]||'';
+ if(k==='localidade')return LOCALIDADES_FERIAS[v]||'';
+ return String(v??'');
+}
+function pessoasLinhas(p){
+ return CAMPOS_PESSOAS.flatMap(([grupo,campos])=>campos.map(([k,t])=>({k,t,v:pessoasValor(p,k),grupo})));
+}
+function pessoasFiltradas(){
+ return pessoasEquipe().filter(p=>(!UIPessoas.busca||normBusca(p.nome+' '+p.matricula+' '+(p.email||'')).includes(normBusca(UIPessoas.busca)))&&(!UIPessoas.regiao||p.regiao===UIPessoas.regiao)&&(!UIPessoas.situacao||(UIPessoas.situacao==='ativo')===p.ativo));
+}
+function pessoasTabela(){
+ const lista=pessoasFiltradas();
+ return '<div class="colaboradores-resumo"><strong>'+lista.length+' colaboradores</strong><span>Um cadastro por matrícula</span></div><div class="colaboradores-tabela"><table><thead><tr><th>Colaborador</th><th>Matrícula</th><th>Centro de Custo</th><th>Admissão</th><th>E-mail</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+ (lista.map(p=>'<tr><th scope="row">'+esc(p.nome)+'<small>'+esc(perfilFerias(p))+'</small></th><td class="mono">'+esc(p.matricula)+'</td><td>'+esc(p.regiao||'—')+'</td><td>'+esc(pessoasValor(p,'admissao')||'—')+'</td><td>'+esc(p.email||'—')+'</td><td>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</td><td><div class="colaboradores-acoes"><button class="btn pequeno" data-pessoa="ficha" data-id="'+esc(p.matricula)+'">Abrir ficha</button><button class="btn pequeno" data-pessoa="copiar" data-id="'+esc(p.matricula)+'">Copiar dados</button></div></td></tr>').join('')||'<tr><td colspan="7">Nenhum colaborador neste recorte.</td></tr>')+'</tbody></table></div>';
+}
+function renderPessoas(){
+ if(!podeAdministrar())return '<p>Cadastro completo disponível apenas à administração.</p>';
+ return '<section class="ferias pessoas-area">'+pessoasMenu('colaboradores')+'<header class="colaboradores-intro"><div><h2>Colaboradores cadastrados</h2><p>Ficha individual, dados profissionais, endereço e matchcode. Os ciclos de férias continuam independentes.</p></div><button class="btn prim" data-pessoa="novo">'+icone('mais')+' Novo colaborador</button></header>'+pessoasAviso()+'<div class="ferias-filtros"><label class="campo"><span>Matchcode · busca instantânea</span><input type="search" data-pessoas-busca value="'+esc(UIPessoas.busca)+'" placeholder="Nome, matrícula ou e-mail"></label><label class="campo"><span>Centro de Custo</span><select data-pessoas-regiao><option value="">Todos</option>'+UFS_FERIAS.map(r=>'<option '+(UIPessoas.regiao===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label class="campo"><span>Situação</span><select data-pessoas-situacao>'+[['','Todos'],['ativo','Ativos'],['inativo','Inativos']].map(([v,t])=>'<option value="'+v+'" '+(UIPessoas.situacao===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label></div><div data-pessoas-tabela>'+pessoasTabela()+'</div></section>';
+}
+function renderAniversariantes(){
+ if(!podeAdministrar())return '';
+ const hoje=hojeISO(),todos=aniversariantesPessoa(hoje),mes=UIPessoas.mes||hoje.slice(5,7);
+ const hojeLista=todos.filter(p=>p.dia===hoje),mesLista=todos.filter(p=>p.este.slice(5,7)===mes).sort((a,b)=>comparar(a.este,b.este)),proximos=todos.filter(p=>p.dia>hoje&&diffDias(hoje,p.dia)<=30);
+ const lista=ps=>ps.length?ps.map(p=>'<div class="pessoas-aniv-linha"><div><strong>'+esc(p.nome)+'</strong><small>'+esc(p.regiao||'—')+' · '+esc(p.matricula)+'</small></div><span>'+esc(fmtData(diaAniversarioPessoa(p.nascimento,hoje.slice(0,4))).slice(0,5))+'</span><button class="btn pequeno" data-pessoa="ficha" data-id="'+esc(p.matricula)+'">Ficha</button></div>').join(''):'<p class="nota">Nenhum aniversariante neste período.</p>';
+ return '<section class="ferias pessoas-area">'+pessoasMenu('aniversariantes')+'<header class="colaboradores-intro"><div><h2>Aniversariantes</h2><p>Notificações internas no dia do aniversário e resumo por e-mail para a administração principal às 07h55 (Brasília).</p></div></header>'+pessoasAviso()+'<div class="pessoas-aniv-grade"><article><h3>Hoje · '+hojeLista.length+'</h3>'+lista(hojeLista)+'</article><article><h3>Próximos 30 dias · '+proximos.length+'</h3>'+lista(proximos)+'</article><article><label class="campo"><span>Aniversariantes do mês</span><select data-pessoas-mes>'+Array.from({length:12},(_,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'" '+(v===mes?'selected':'')+'>'+new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))+'</option>';}).join('')+'</select></label>'+lista(mesLista)+'</article></div><p class="nota">Colaboradores sem nascimento cadastrado: '+pessoasEquipe().filter(p=>p.ativo&&!p.nascimento).length+'. Aniversários de 29/02 são lembrados em 28/02 nos anos não bissextos.</p></section>';
+}
+function copiarPessoa(p,grupo){
+ exigirAdministrador();const linhas=pessoasLinhas(p).filter(l=>l.v&&(!grupo||l.grupo===grupo));
+ return copiarTexto(linhas.map(l=>l.t+': '+l.v).join('\n'));
+}
+function fichaPessoa(p){
+ exigirAdministrador();
+ const linhas=pessoasLinhas(p);
+ const corpo='<div class="pessoas-ficha"><header><span class="ferias-avatar">'+esc(p.nome.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))+'</span><div><h3>'+esc(p.nome)+'</h3><p>'+esc(p.matricula)+' · '+esc(p.regiao||'Sem centro de custo')+'</p></div>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</header><div class="pessoas-metricas"><div><small>Idade</small><strong>'+anosPessoa(p.nascimento)+'</strong></div><div><small>Tempo de empresa (anos completos)</small><strong>'+anosPessoa(p.admissao)+'</strong></div></div>'+CAMPOS_PESSOAS.map(([grupo])=>'<section><div class="pessoas-ficha-titulo"><h4>'+grupo+'</h4><button class="btn pequeno" data-copiar-grupo="'+esc(grupo)+'">Copiar grupo</button></div><div class="pessoas-ficha-grade">'+linhas.filter(l=>l.grupo===grupo).map(l=>'<div><small>'+l.t+'</small><strong>'+esc(l.v||'Não informado')+'</strong><button type="button" class="btn pequeno" data-copiar-campo="'+l.k+'" '+(!l.v?'disabled':'')+' aria-label="Copiar '+l.t+'">Copiar</button></div>').join('')+'</div></section>').join('')+'<section><h4>Férias vinculadas</h4>'+ (E.ferias.filter(f=>chavePessoa(f.matricula)===p.matricula).map(f=>'<p>'+esc(f.ciclo)+' · '+esc(situacaoFerias(f))+' <button class="btn pequeno" data-pessoa-ferias="'+esc(f.id)+'">Ver / editar ciclo</button></p>').join('')||'<p class="nota">Sem ciclos cadastrados.</p>')+'<button class="btn" data-pessoa-ferias-novo>Programar férias</button></section></div>';
+ const m=abrirModal({administrativo:true,titulo:'Ficha do colaborador',largura:'larga',corpo,rodape:'<button class="btn" data-fechar>Fechar</button><button class="btn" data-editar-pessoa>Editar dados</button><button class="btn prim" data-copiar-todos>'+icone('copiar')+' Copiar todos os dados</button>'});
+ m.el.addEventListener('click',e=>{if(!podeAdministrar()){m.fechar();return;}const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-copiar-todos'))copiarPessoa(p);if(b.dataset.copiarGrupo)copiarPessoa(p,b.dataset.copiarGrupo);if(b.dataset.copiarCampo){const l=linhas.find(x=>x.k===b.dataset.copiarCampo);if(l?.v)copiarTexto(l.v);}if(b.hasAttribute('data-editar-pessoa')){m.fechar();modalPessoa(p);}if(b.dataset.pessoaFerias){const f=E.ferias.find(x=>x.id===b.dataset.pessoaFerias);if(f){m.fechar();modalFerias(f);}}if(b.hasAttribute('data-pessoa-ferias-novo')){m.fechar();modalFerias(undefined,p);}});
+}
+function validarPessoa(p){
+ if(!/^[A-Z0-9_-]{1,40}$/.test(p.matricula)||!p.nome||p.nome.length>120)throw new Error('Informe nome e matrícula válidos.');
+ if(!UFS_FERIAS.includes(p.regiao)||!Object.hasOwn(AREAS_FERIAS,p.area))throw new Error('Selecione Centro de Custo e área.');
+ if(p.localidade&&!Object.hasOwn(LOCALIDADES_FERIAS,p.localidade))throw new Error('Localidade inválida.');
+ for(const k of ['nascimento','admissao'])if(p[k]&&!dataPessoaValida(p[k]))throw new Error('Revise as datas de nascimento e admissão.');
+ if(p.nascimento&&p.admissao&&p.admissao<p.nascimento)throw new Error('A admissão não pode anteceder o nascimento.');
+ if(p.email&&!emailValido(p.email))throw new Error('Informe um e-mail válido.');
+ if(p.cep&&!/^\d{5}-?\d{3}$/.test(p.cep))throw new Error('Informe um CEP válido.');
+ if(p.estado&&!/^[A-Z]{2}$/.test(p.estado))throw new Error('Informe a sigla do estado do endereço.');
+ return p;
+}
+async function salvarPessoa(p,versao){
+ exigirAdministrador();validarPessoa(p);
+ const caminho='pessoas/'+p.matricula;
+ const criar=anterior=>{if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');return {...p,versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};};
+ if(Acesso.modo==='firebase')await Acesso.fs.runTransaction(async tx=>{const ref=Acesso.fs.doc(caminho),snap=await tx.get(ref);tx.set(ref,criar(snap.exists?snap.data():null));});
+ else await Armazem.gravar(caminho,criar(await Armazem.ler(caminho)));
+ await carregarPessoasPrivadas();mudou();
+}
+function modalPessoa(atual){
+ exigirAdministrador();if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}
+ const p=atual||{ativo:true},selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
+ const limites={nome:120,matricula:40,email:254,telefone:40,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
+ const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='matricula'&&atual?'readonly':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
+ const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div></fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
+ const form=m.el.querySelector('form'),b=m.el.querySelector('[data-pessoa-salvar]');
+ const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=e.message;b.disabled=false;}};
+ b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
+}
+function prepararPessoas(){
+ const raiz=document.querySelector('.pessoas-area');if(!raiz)return;
+ const atualizar=()=>{const t=raiz.querySelector('[data-pessoas-tabela]');if(t)t.innerHTML=pessoasTabela();};
+ raiz.querySelector('[data-pessoas-busca]')?.addEventListener('input',e=>{UIPessoas.busca=e.target.value;atualizar();});
+ for(const [k,sel] of [['regiao','regiao'],['situacao','situacao'],['mes','mes']])raiz.querySelector('[data-pessoas-'+sel+']')?.addEventListener('change',e=>{UIPessoas[k]=e.target.value;if(k==='mes')renderizar(true);else atualizar();});
+ raiz.addEventListener('click',e=>{const b=e.target.closest('[data-pessoa]');if(!b||!podeAdministrar())return;if(b.dataset.pessoa==='novo')return modalPessoa();const p=pessoasEquipe().find(x=>x.matricula===b.dataset.id);if(!p)return;if(b.dataset.pessoa==='ficha')fichaPessoa(p);else if(b.dataset.pessoa==='copiar')copiarPessoa(p);});
+}

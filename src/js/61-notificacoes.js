@@ -22,7 +22,7 @@ function alertasOperacionais(D = derivar()) {
   const admin = podeAdministrar();
   const alertas = [];
   const adicionar = (a, fatos) => {
-    const pagina = a.destino === 'ferias' ? 'ferias' : a.destino === 'importar' ? 'importar' : a.destino === 'estoque' ? 'estoque' : 'cobrancas';
+    const pagina = a.destino === 'aniversariantes' ? 'aniversariantes' : a.destino === 'ferias' ? 'ferias' : a.destino === 'importar' ? 'importar' : a.destino === 'estoque' ? 'estoque' : 'cobrancas';
     if (!PAGINAS[pagina] || (PAGINAS[pagina].admin && !admin)) return;
     a.pessoal = !admin && pagina === 'cobrancas';
     a.versao = hash36(JSON.stringify(fatos.map(f => JSON.stringify(f)).sort()));
@@ -93,6 +93,10 @@ function alertasOperacionais(D = derivar()) {
     texto: `${plural(agendaFerias.iniciando.length, 'colaborador inicia', 'colaboradores iniciam')} férias hoje: ${agendaFerias.iniciando.slice(0,3).map(p=>nomeBonito(p.registro.nome)).join(', ')}${agendaFerias.iniciando.length>3?' e outros':''}. Confira a cobertura e as datas de retorno.`,
     detalhes: agendaFerias.iniciando.map(detalheFerias), acao: 'Ver quem está de férias', destino: 'ferias',
   }, agendaFerias.iniciando.map(p => [p.registro.id,p.indice,p.registro.nome,p.registro.regiao,perfilFerias(p.registro),p.inicio,p.fim,retornoFerias(p)]));
+  if(admin && typeof aniversariantesPessoa==='function'){
+    const aniversarios=aniversariantesPessoa(D.hoje).filter(p=>p.dia===D.hoje);
+    if(aniversarios.length)adicionar({id:'aniversarios_hoje',nivel:'atencao',icone:'sino',titulo:'Aniversariantes de hoje',texto:aniversarios.map(p=>nomeBonito(p.nome)).join(', '),detalhes:aniversarios.map(p=>nomeBonito(p.nome)+' · '+(p.regiao||'Sem centro de custo')),acao:'Ver aniversariantes',destino:'aniversariantes'},aniversarios.map(p=>[p.matricula,D.hoje]));
+  }
   // Qualidade da base primeiro: não apresentar saldos antigos como confirmação de atraso.
   return alertas;
 }
@@ -100,7 +104,7 @@ function alertasOperacionais(D = derivar()) {
 const Notificacoes = (() => {
   let chave = '', lidos = {}, lista = [], modal = null, filtro = 'todas', persistente = true;
   let recebidos = {}, recebimentoPersistente = true;
-  const ids = ['planilhas','previsoes','sem_previsao','sem_contato','estoque','respostas_pendentes','cobrancas_formais','respostas_confirmadas','ferias_proximas','ferias_hoje'];
+  const ids = ['planilhas','previsoes','sem_previsao','sem_contato','estoque','respostas_pendentes','cobrancas_formais','respostas_confirmadas','ferias_proximas','ferias_hoje','aniversarios_hoje'];
   const autorizado = () => !perfilTecnico() && E.status === 'pronto' && (Acesso.modo !== 'firebase' || Boolean(Acesso.usuario?.uid && Acesso.perfil?.ativo));
   const chaveConta = () => `cp-notificacoes-v1-${hash36(`${Acesso.projeto || configFirebase()?.projectId || Acesso.modo}:${Acesso.usuario?.uid || E.usuario.id || 'local'}`)}`;
   const chaveRecebimentos = () => chave.replace('cp-notificacoes-v1-', 'cp-notificacoes-recebidas-v1-');
@@ -209,6 +213,7 @@ const Notificacoes = (() => {
   function abrirDestino(a) {
     UI.cob.somenteMeus = Boolean(a.pessoal);
     if (a.destino === 'importar') { if (podeAdministrar()) irPara('importar'); }
+    else if (a.destino === 'aniversariantes') { irPara('aniversariantes'); }
     else if (a.destino === 'ferias') { Object.assign(UIferias,{busca:'',uf:'',ano:'',situacao:'',mes:'',arquivados:false}); irPara('ferias'); }
     else if (a.destino === 'estoque') { Object.assign(UI.es, {regiao:'',status:'acima',busca:''}); irPara('estoque'); }
     else if(a.destino.startsWith('respostas_')){Object.assign(UI.cob,{aba:'respostas',tipo:'todas',resposta:a.destino.slice(10),foco:'',regiao:'',busca:''});irPara('cobrancas');}

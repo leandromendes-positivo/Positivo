@@ -57,7 +57,7 @@ const E = {
   existe: {},          // quais documentos fixos já existem no banco
   indice: { arquivos: {}, anterior: {} },
   catalogo: {},
-  cadastro: {}, ferias: [],
+  cadastro: {}, ferias: [], pessoas: [], pessoasErro: '',
   usadas: [],
   novas: [],
   rmdf: [],
@@ -154,6 +154,7 @@ async function carregarTudo() {
     E.acompLegado = {};
     for (const a of acomp) E.acompLegado[a.id] = a;
     E.ferias = await Armazem.consultar("ferias");
+    await carregarPessoasPrivadas();
     await carregarAcompanhamento();
     await Promise.all([carregarFotos(), carregarHistoricos()]);
     E.status = "pronto";
@@ -174,6 +175,7 @@ function assinarMudancas() {
   E.ouvintes = [];
   if (!Armazem.online || perfilTecnico()) return;
   E.ouvintes.push(Armazem.ouvirColecao("ferias", docs => { E.ferias = docs; mudou(); }));
+  assinarPessoasPrivadas();
   let versaoIndice = E.indice.versao || 0;
   E.ouvintes.push(Armazem.ouvirDoc("dados/indice", async (d) => {
     if (!d || (d.versao || 0) === versaoIndice) return;

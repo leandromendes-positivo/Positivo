@@ -1,6 +1,7 @@
 import {atenderContas,authAdministrativa,credencialLiberada} from './contas.mjs';
 import {firestoreREST,tokenServico} from './firestore.mjs';
 import {transporteEmail} from './email.mjs';
+import {processarAniversarios} from '../aviso/aniversarios.mjs';
 import {processarTestesFerias} from '../aviso/testes-ferias.mjs';
 import {createHash} from 'node:crypto';
 import {manutencaoAtiva} from '../aviso/escopo-operacao.mjs';
@@ -101,6 +102,7 @@ export default {
   servico=await abrir(env);
   await disponivel(env,servico);
   await processarTestesFerias(servico,true);
+  try { await processarAniversarios(servico); } catch(e) { console.error('Processamento de aniversários indisponível'); }
   const janela=await deveProcessarLembretes(servico.db);
   if(!janela)return;
   const resultado=await processarLembretes({...servico,hoje:janela.hoje,horario:janela.horario,painel:env.PAINEL_URL.replace(/\/$/,'')+'/'});

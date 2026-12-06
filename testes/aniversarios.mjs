@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {aniversariosHoje,processarAniversarios} from '../aviso/aniversarios.mjs';
+const pessoa={nome:'Pessoa teste',regiao:'PR',nascimento:'1988-12-06',ativo:true};
+assert.equal(aniversariosHoje([pessoa,{...pessoa,ativo:false},{...pessoa,nascimento:''}],'2026-12-06').length,1);
+assert.equal(aniversariosHoje([{...pessoa,nascimento:'2000-02-29'}],'2027-02-28').length,1);
+assert.equal(aniversariosHoje([{...pessoa,nascimento:'2000-02-29'}],'2028-02-28').length,0);
+const armazenamento=new Map(),envios=[];
+const db={doc:p=>({get:async()=>({exists:armazenamento.has(p),data:()=>armazenamento.get(p)}),set:async d=>armazenamento.set(p,d)}),collection:p=>({where:()=>({get:async()=>({docs:(p==='pessoas'?[pessoa]:[{email:'admin@example.com',ativo:true,principal:true,perfil:'administrador'}]).map(d=>({data:()=>d}))})})}),runTransaction:fn=>fn({get:r=>r.get(),set:(r,d)=>r.set(d)})};
+const args={db,transporte:{sendMail:async m=>{envios.push(m);return {accepted:[m.to.address]};}},remetente:'notifica@example.com',painel:'https://positivo.pages.dev/'};
+assert.equal((await processarAniversarios({...args,agora:new Date('2026-12-06T10:54:00Z')})).estado,'cedo');
+assert.equal((await processarAniversarios({...args,agora:new Date('2026-12-06T10:55:00Z')})).estado,'enviado');
+assert.equal((await processarAniversarios({...args,agora:new Date('2026-12-06T10:56:00Z')})).estado,'enviado');
+assert.equal(envios.length,1);assert.equal(envios[0].to.address,'admin@example.com');assert.match(envios[0].text,/Pessoa teste/);assert.doesNotMatch(envios[0].text,/1988/);
+console.log('Aniversários: fuso de Brasília, ano bissexto, exclusão de inativos, privacidade e deduplicação conferidos.');

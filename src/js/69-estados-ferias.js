@@ -13,5 +13,5 @@ function renderFeriasPorEstado() {
 }
 function prepararFeriasPorEstado() {
   const raiz=document.querySelector('.ferias-por-estado');if(!raiz||raiz.dataset.ligado)return;raiz.dataset.ligado='1';
-  raiz.addEventListener('click',e=>{const b=e.target.closest('[data-ferias-estado-cadastros]');if(!b)return;Object.assign(UIcolaboradores,{busca:'',uf:b.dataset.feriasEstadoCadastros,area:'',situacao:''});irPara('colaboradores');});
+  raiz.addEventListener('click',e=>{const b=e.target.closest('[data-ferias-estado-cadastros]');if(!b)return;Object.assign(UIcolaboradores,{busca:'',uf:b.dataset.feriasEstadoCadastros,area:'',situacao:''});irPara('cadastros-ferias');});
 }

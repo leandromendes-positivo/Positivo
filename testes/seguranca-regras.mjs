@@ -28,6 +28,18 @@ try {
   await assertFails(db.doc('usuarios/rui@outlook.com').set(usuario('rui@outlook.com','administrador')));
  }
  await assertSucceeds(operador.doc('dados/indice').get());
+
+ const ficha={nome:'Pessoa fictícia',matricula:'123',regiao:'PR',area:'tecnico',localidade:'capital',ativo:true,nascimento:'1990-01-01',admissao:'2020-01-01',email:'',telefone:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:'',versao:1,atualizadoEm:stamp(),atualizadoPor:por};
+ await assertSucceeds(dono.doc('pessoas/123').set(ficha));
+ await assertSucceeds(dono.doc('pessoas/123').get());
+ await assertFails(operador.doc('pessoas/123').get());
+ await assertFails(operador.collection('pessoas').get());
+ await assertFails(operador.doc('pessoas/123').set(ficha));
+ await assertFails(dono.doc('pessoas/123').update({nome:'Sem versão'}));
+ await assertSucceeds(dono.doc('pessoas/123').update({nome:'Pessoa atualizada',versao:2,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertFails(dono.doc('pessoas/123').delete());
+ await assertFails(dono.doc('envios_aniversarios/2026-12-06').set({estado:'enviado'}));
+
  // E-mail/telefone do técnico são contatos operacionais, sem vínculo com usuários.
  await assertSucceeds(dono.doc('cadastro/tecnicos').set({t:{tecnico1:{nome:'Técnico fictício',email:'tecnico@empresa.com',telefone:'41999999999'}}}));
  for(const provedor of ['google.com','microsoft.com']) {

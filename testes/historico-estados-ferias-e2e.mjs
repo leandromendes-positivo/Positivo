@@ -24,7 +24,7 @@ try{
  assert.match(await p.locator('[data-ferias-estado="SC"] [data-estado-ferias-atuais]').innerText(),/30\/01\/2027/);
  assert.equal(await p.locator('[data-ferias-estado="TO"]').count(),0);
  assert.match(await p.locator('[data-ferias-estado="RS"]').innerText(),/Pessoa Rio Grande/);
- await p.locator('[data-ferias-estado-cadastros="RS"]').click();assert.equal(await p.evaluate(()=>UI.pagina),'colaboradores');
+ await p.locator('[data-ferias-estado-cadastros="RS"]').click();assert.equal(await p.evaluate(()=>UI.pagina),'cadastros-ferias');
  assert.equal(await p.locator('[data-colaborador]').count(),1);assert.match(await p.locator('[data-colaborador]').innerText(),/Pessoa Rio Grande/);
  await p.click('[data-ferias="limpar-cadastro"]');assert.equal(await p.locator('[data-colaborador]').count(),6,'complete list includes cancelled, withdrawn and missing-UF records');
  await p.locator('[data-colaborador="pr"] [data-ferias="historico"]').click();

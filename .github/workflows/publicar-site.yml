@@ -98,6 +98,7 @@ jobs:
           node testes/portal-projecao.mjs
           node testes/reversao-importacao.mjs
           node testes/lembretes-ferias.mjs
+          node testes/aniversarios.mjs
           node testes/cloudflare-ferias.mjs
           node testes/contas.mjs
           node testes/conflitos-ferias.mjs

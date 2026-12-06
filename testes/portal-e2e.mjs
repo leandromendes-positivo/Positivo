@@ -61,7 +61,12 @@ try{
  await pessoaForm.locator('[name="telegram"]').fill('tecnico_teste');
  await admin.locator('[data-pessoa-salvar]').click();await pessoaForm.waitFor({state:'detached'});
  assert.equal(await admin.evaluate(async()=>(await Armazem.ler('pessoas/FICHA-EQ',{servidor:true})).telegram),'@tecnico_teste');
- await admin.evaluate(()=>fichaPessoa(pessoasEquipe().find(p=>p.matricula==='FICHA-EQ')));
+ await admin.evaluate(()=>irPara('colaboradores'));
+ await admin.waitForFunction(()=>pessoasEquipe().some(p=>p.matricula==='FICHA-EQ'));
+ await admin.locator('[data-pessoas-busca]').fill('@tecnico_teste');
+ await admin.evaluate(()=>prepararPessoas());
+ await admin.locator('[data-pessoa="ficha"][data-id="FICHA-EQ"]').click();
+ assert.equal(await admin.locator('.ficha-colaborador-modal').count(),1);
  const fichaTelegram=admin.locator('.ficha-colaborador-modal');
  await fichaTelegram.getByText('@tecnico_teste',{exact:true}).waitFor();
  await fichaTelegram.locator('[data-copiar-campo="telegram"]').click();

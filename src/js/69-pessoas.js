@@ -182,7 +182,8 @@ async function modalPessoa(atual){
  b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
 }
 function prepararPessoas(){
- const raiz=document.querySelector('.pessoas-area');if(!raiz)return;
+ const raiz=document.querySelector('.pessoas-area');if(!raiz||raiz.dataset.pessoasPreparada==='true')return;
+ raiz.dataset.pessoasPreparada='true';
  const atualizar=()=>{const t=raiz.querySelector('[data-pessoas-tabela]');if(t)t.innerHTML=pessoasTabela();};
  raiz.querySelector('[data-pessoas-busca]')?.addEventListener('input',e=>{UIPessoas.busca=e.target.value;atualizar();});
  for(const [k,sel] of [['regiao','regiao'],['situacao','situacao'],['mes','mes']])raiz.querySelector('[data-pessoas-'+sel+']')?.addEventListener('change',e=>{UIPessoas[k]=e.target.value;if(k==='mes')renderizar(true);else atualizar();});

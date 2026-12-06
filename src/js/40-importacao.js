@@ -185,7 +185,7 @@ async function importarLote(lidos, aoProgresso = () => {}) {
 
   const grupos = new Map();
   for (const l of lidos) {
-    if (!["usadas","novas","rmdf"].includes(l.tipo) || !Object.hasOwn(UFS,l.regiao) || regiaoDesativada(l.regiao)) throw new Error("Tipo ou UF inválidos na importação.");
+    if (!["usadas","novas","rmdf"].includes(l.tipo) || !Object.hasOwn(UFS,l.regiao) || regiaoDesativada(l.regiao)) throw new Error("Tipo ou Centro de Custo inválidos na importação.");
     const chave = `${l.tipo}:${l.regiao}`;
     if (grupos.has(chave) && l.tipo === "rmdf") throw new Error(`Há mais de uma planilha RMDF de ${l.regiao} no mesmo lote. Selecione somente a relação atual para evitar substituição ambígua.`);
     if (grupos.has(chave)) avisos.push(`Havia mais de um arquivo de ${l.tipo} de ${l.regiao}; usei "${l.nome}".`);

@@ -16,7 +16,7 @@ function opcoesPdfTecnico(D = derivar(), situacao = situacaoTecnicosRelatorio())
 }
 function dadosPdfTecnico(tid, uf, D = derivar()) {
   const tecnico = opcoesPdfTecnico(D,'todos').find(t=>t.tid===tid&&t.uf===uf);
-  if (!tecnico) throw new Error('O técnico ou a UF não está disponível na operação atual.');
+  if (!tecnico) throw new Error('O técnico ou o Centro de Custo não está disponível na operação atual.');
   const pertence = i=>i.tid===tid&&i.regiao===uf;
   const fontes = { novas: D.tecnicos.flatMap(t=>t.novasLinhas).filter(pertence), usadas: D.itens.filter(pertence), rmdf: D.rmdf.filter(pertence) };
   const grupos = TIPOS_PDF_TECNICO.map(([tipo,titulo])=>{
@@ -41,13 +41,13 @@ function renderPdfsTecnicos(D) {
   const s=UIpdfTecnico,opcoes=opcoesPdfTecnico(D),termos=normBusca(s.busca).split(/\s+/).filter(Boolean);
   const lista=opcoes.filter(t=>(!s.uf||t.uf===s.uf)&&termos.every(q=>normBusca(`${t.nome} ${t.apelido} ${t.uf} ${t.tid}`).includes(q)));
   const paginas=Math.max(1,Math.ceil(lista.length/9));s.pagina=Math.min(s.pagina,paginas);
-  return `<section class="rel-individual" aria-labelledby="pdf-tecnico-titulo"><header><div><span class="sobretitulo">POSIÇÃO ATUAL</span><h3 id="pdf-tecnico-titulo">PDF individual por técnico</h3><p>Novas, usadas e RMDF com as peças, quantidades e dias. Cada PDF contém o estoque completo do técnico na UF escolhida.</p></div>${icone('arquivo')}</header>
-    <div class="rel-individual-filtros"><label class="campo"><span>Buscar técnico</span><input type="search" data-digitar="pdf-tecnico-busca" value="${esc(s.busca)}" placeholder="Nome ou identificador"></label><label class="campo"><span>UF do estoque</span><select data-mudar="pdf-tecnico-uf"><option value="">Todas as UFs</option>${regioesOperacionais(opcoes.map(t=>t.uf)).map(uf=>`<option value="${uf}" ${s.uf===uf?'selected':''}>${uf}</option>`).join('')}</select></label></div>
+  return `<section class="rel-individual" aria-labelledby="pdf-tecnico-titulo"><header><div><span class="sobretitulo">POSIÇÃO ATUAL</span><h3 id="pdf-tecnico-titulo">PDF individual por técnico</h3><p>Novas, usadas e RMDF com as peças, quantidades e dias. Cada PDF contém o estoque completo do técnico no Centro de Custo escolhido.</p></div>${icone('arquivo')}</header>
+    <div class="rel-individual-filtros"><label class="campo"><span>Buscar técnico</span><input type="search" data-digitar="pdf-tecnico-busca" value="${esc(s.busca)}" placeholder="Nome ou identificador"></label><label class="campo"><span>Centro de Custo do estoque</span><select data-mudar="pdf-tecnico-uf"><option value="">Todos os Centros de Custo</option>${regioesOperacionais(opcoes.map(t=>t.uf)).map(uf=>`<option value="${uf}" ${s.uf===uf?'selected':''}>${uf}</option>`).join('')}</select></label></div>
     <div class="rel-tecnicos-grade">${lista.slice((s.pagina-1)*9,s.pagina*9).map(t=>{
       let r;try { r=dadosPdfTecnico(t.tid,t.uf,D); }
       catch(e){return `<article class="rel-tecnico-card"><header><h4>${esc(t.nome)}</h4>${regiaoTag(t.uf)}</header><p class="txt-crit">${esc(e.message)}</p><button class="btn" disabled>Confira as quantidades</button></article>`;}
       return `<article class="rel-tecnico-card"><header><h4>${esc(t.nome)}</h4>${regiaoTag(t.uf)}</header>${t.excluido?'<span class="rel-tecnico-excluido">Excluído da relação</span>':''}<dl>${r.grupos.map(g=>`<div><dt>${g.tipo==='rmdf'?'RMDF':g.tipo==='novas'?'Novas':'Usadas'}</dt><dd>${g.conhecido?fmtNum(g.quantidade):'—'}</dd></div>`).join('')}</dl><button class="btn" data-acao="pdf-tecnico-baixar" data-tid="${esc(t.tid)}" data-uf="${t.uf}" ${s.gerando?'disabled':''}>${icone('baixar')}${s.gerando===t.chave?'Preparando PDF…':'Baixar PDF individual'}</button></article>`;
-    }).join('')||'<p class="nota">Nenhum técnico encontrado. Revise a busca ou a UF.</p>'}</div>
+    }).join('')||'<p class="nota">Nenhum técnico encontrado. Revise a busca ou o Centro de Custo.</p>'}</div>
     <div class="rel-individual-rodape"><p>${plural(lista.length,'relatório disponível','relatórios disponíveis')}</p><div><button class="btn pequeno" data-acao="pdf-tecnico-pagina" data-delta="-1" ${s.pagina<=1?'disabled':''}>Anterior</button><span>${s.pagina} / ${paginas}</span><button class="btn pequeno" data-acao="pdf-tecnico-pagina" data-delta="1" ${s.pagina>=paginas?'disabled':''}>Próxima</button></div></div></section>`;
 }
 async function exportarPdfTecnico(tid, uf) {
@@ -61,7 +61,7 @@ async function exportarPdfTecnico(tid, uf) {
     if (!permitida()||sessao!==`${Acesso.modo}|${Acesso.usuario?.uid||''}`) throw new Error('A sessão mudou. Entre novamente antes de exportar.');
     const nome=semAcentos(r.nome).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90)||'tecnico';
     await baixarArquivoRelatorio(blob,`positivo-tecnico-${nome}-${uf}-${r.hoje}.pdf`);
-    toast('PDF individual pronto, com todas as peças do técnico nesta UF.');
+    toast('PDF individual pronto, com todas as peças do técnico neste Centro de Custo.');
   } finally { UIpdfTecnico.gerando='';if(UI.pagina==='relatorios'&&E.status==='pronto')renderizar(true); }
 }
 async function gerarPdfTecnico(r) {
@@ -110,7 +110,7 @@ async function gerarPdfTecnico(r) {
       i.dias===null?'Sem data':plural(i.dias,'dia','dias'),
       [i.base?`${i.referencia}: ${fmtData(i.base)}`:'Data não informada',i.problema,i.envio?`Envio: ${i.envio}`:'',i.chamado?`Chamado: ${i.chamado}`:'',i.nf?`NF: ${i.nf}`:'',i.remessa?`Remessa: ${i.remessa}`:''].filter(Boolean).join('\n')
     ].map(limpo));
-    const vazio=g.conhecido?'Nenhuma peça na última relação importada.':'Sem planilha importada para este tipo e UF; o saldo não está confirmado.';
+    const vazio=g.conhecido?'Nenhuma peça na última relação importada.':'Sem planilha importada para este tipo e Centro de Custo; o saldo não está confirmado.';
     doc.autoTable({startY:y,margin:{top:45,bottom:19,left:14,right:14},tableWidth:182,theme:'plain',pageBreak:'auto',rowPageBreak:'auto',showHead:'everyPage',
       head:[[{content:`${g.titulo} · ${g.conhecido?plural(g.quantidade,'peça','peças'):'saldo não confirmado'}`,colSpan:4,styles:{fillColor:cor.branco,textColor:cor.tinta,fontSize:11,fontStyle:'bold',cellPadding:{top:5,right:0,bottom:2,left:0}}}],
         [{content:atualizacao,colSpan:4,styles:{fillColor:cor.branco,textColor:cor.suave,fontSize:7,fontStyle:'normal',cellPadding:{top:0,right:0,bottom:3,left:0}}}],['MATERIAL / DESCRIÇÃO','QTD.','DIAS','REFERÊNCIAS']],

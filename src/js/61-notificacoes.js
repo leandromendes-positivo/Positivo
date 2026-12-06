@@ -80,7 +80,7 @@ function alertasOperacionais(D = derivar()) {
   const agendaFerias = agendaEquipeFerias(D.hoje);
   const proximasFerias = agendaFerias.proximas.filter(p => diffDias(D.hoje,p.inicio) <= 30);
   const marcoFerias = p => { const dias = diffDias(D.hoje,p.inicio); return dias <= 1 ? 1 : dias <= 7 ? 7 : 30; };
-  const detalheFerias = p => `${nomeBonito(p.registro.nome)} · ${ufFerias(p.registro.regiao) || 'UF não informada'} · ${perfilFerias(p.registro)} · saída ${fmtData(p.inicio)} · retorno ${fmtData(retornoFerias(p))}`;
+  const detalheFerias = p => `${nomeBonito(p.registro.nome)} · ${ufFerias(p.registro.regiao) || 'Centro de Custo não informado'} · ${perfilFerias(p.registro)} · saída ${fmtData(p.inicio)} · retorno ${fmtData(retornoFerias(p))}`;
   if (proximasFerias.length) adicionar({
     id: 'ferias_proximas', nivel: 'atencao', icone: 'calendario', titulo: 'Férias se aproximando',
     texto: `${plural(proximasFerias.length, 'colaborador sai', 'colaboradores saem')} de férias nos próximos 30 dias. Próxima saída: ${nomeBonito(proximasFerias[0].registro.nome)}, ${diffDias(D.hoje,proximasFerias[0].inicio) === 1 ? 'amanhã' : `em ${diffDias(D.hoje,proximasFerias[0].inicio)} dias`}.`,

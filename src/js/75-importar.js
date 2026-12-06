@@ -98,7 +98,7 @@ function renderImportar() {
   partes.push(`<div class="grade-2">${cartao("Última atualização de cada planilha", tabelaFrescor(D), { sub: "Importe todo dia para os prazos ficarem certos" })}${cartao("Como nomear os arquivos", `<div class="dicas-nome">
       <p>O sistema reconhece a região e o tipo pelo nome do arquivo e confere pelas colunas:</p>
       <ul><li><span class="mono">PR Novas.csv</span> · <span class="mono">PR Usadas.csv</span> · <span class="mono">PR RMDF.csv</span></li><li><span class="mono">RS Novas.csv</span> · <span class="mono">RS Usadas.csv</span> · <span class="mono">RS RMDF.csv</span></li><li><span class="mono">SC Novas.csv</span> · <span class="mono">SC Usadas.csv</span> · <span class="mono">SC RMDF.csv</span></li></ul>
-      <p>Cada planilha substitui somente a foto anterior do mesmo tipo e UF. RMDF identifica peças novas que apresentaram defeito no atendimento e integra o estoque do técnico. Peças usadas ou RMDF que saem da planilha contam como <strong>devolvida</strong> naquele dia.</p><p><strong>Dias com peças novas:</strong> a contagem começou em ${fmtData(INICIO_CONTAGEM_NOVAS)}. A primeira aparição acompanhada é o dia 1; o mesmo material nos relatórios seguintes do técnico mantém a data inicial. Reenviar no mesmo dia não soma dias. Se o material sair e depois voltar, começa uma nova contagem.</p></div>`)}</div>`);
+      <p>Cada planilha substitui somente a foto anterior do mesmo tipo e Centro de Custo. RMDF identifica peças novas que apresentaram defeito no atendimento e integra o estoque do técnico. Peças usadas ou RMDF que saem da planilha contam como <strong>devolvida</strong> naquele dia.</p><p><strong>Dias com peças novas:</strong> a contagem começou em ${fmtData(INICIO_CONTAGEM_NOVAS)}. A primeira aparição acompanhada é o dia 1; o mesmo material nos relatórios seguintes do técnico mantém a data inicial. Reenviar no mesmo dia não soma dias. Se o material sair e depois voltar, começa uma nova contagem.</p></div>`)}</div>`);
   partes.push(cartao("Histórico de importações", tabelaImportacoes(), { sub: "Desfazer volta as planilhas daquela importação para a versão anterior" }));
   return partes.join("");
 }
@@ -107,7 +107,7 @@ function cartaoFila() {
   const s = UI.im;
   const pendentes = s.fila.filter((i) => !i.lido);
   const novos=[...new Map(s.fila.flatMap(i=>i.lido?.itens||[]).filter(i=>!E.cadastro[idSeguro(i.tecChave)]).map(i=>[i.tecChave,i.tecNome])).values()];
-  return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e as UFs antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
+  return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e os Centros de Custo antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
     <thead><tr><th>Arquivo</th><th>Região</th><th>Tipo</th><th class="num">Linhas</th><th>Situação</th></tr></thead>
     <tbody>${s.fila.map((it, n) => `<tr>
       <td class="mono">${esc(it.nome)}</td>
@@ -139,7 +139,7 @@ function cartaoResultado(r) {
     <header class="cartao-topo"><div><h2>${icone("ok")}Importação concluída</h2><p>${plural(r.resultados.length, "planilha", "planilhas")}${r.devolvidas ? ` · ${plural(r.devolvidas, "peça usada devolvida", "peças usadas devolvidas")} desde a importação anterior` : ""}</p></div>
     <div class="cartao-acoes"><button class="btn" data-acao="ir" data-pagina="painel">Ver painel</button>${podeDesfazer(E.importacoes.find(i=>i.id===r.lote))?`<button class="btn" data-acao="desfazer" data-id="${esc(r.lote)}" ${UI.im.revertendo?'disabled':''}>${icone('desfazer')}Desfazer esta importação</button>`:''}<button class="btn prim" data-acao="ir" data-pagina="cobrancas">${icone("sino")}Cobranças de hoje (${D.kpi.cobrarTecnicos})</button></div>${imagemCabecalho()}</header>
     <div class="cartao-corpo">${(r.avisos || []).map((a) => `<p class="aviso-linha">${icone("info")}${esc(a)}</p>`).join("")}
-    <div class="tabela-rolagem"><table class="tabela compacta"><thead><tr><th>Arquivo</th><th>UF</th><th>Tipo</th><th class="num">Linhas</th><th class="num">Peças</th><th>O que mudou</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <div class="tabela-rolagem"><table class="tabela compacta"><thead><tr><th>Arquivo</th><th>Centro de Custo</th><th>Tipo</th><th class="num">Linhas</th><th class="num">Peças</th><th>O que mudou</th></tr></thead><tbody>${linhas}</tbody></table></div>
     </div></section>`;
 }
 

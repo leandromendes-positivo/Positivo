@@ -49,7 +49,7 @@ function renderEstoque() {
   const tabela = lista.length ? `<div class="tabela-rolagem"><table class="tabela tabela-estoque">
     <thead><tr>
       ${thOrdenavel("Técnico", "nome", s.ordem, "es")}
-      <th>UF</th>
+      <th>Centro de Custo</th>
       ${thOrdenavel("Peças novas", "novasQtd", s.ordem, "es")}
       ${thOrdenavel("Itens", "itens", s.ordem, "es", "num")}
       ${tipos.map((t) => `<th class="num">${esc(t)}</th>`).join("")}
@@ -99,13 +99,13 @@ async function exportarEstoque() {
   await exportarExcel(`estoque-novas-${D.hoje}.xlsx`, [
     {
       nome: "Por técnico",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Peças novas (contam no limite)", largura: 12, tipo: "numero" }, { titulo: "Itens", largura: 8, tipo: "numero" },
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Peças novas (contam no limite)", largura: 12, tipo: "numero" }, { titulo: "Itens", largura: 8, tipo: "numero" },
         ...tipos.map((tp) => ({ titulo: tp, largura: 11, tipo: "numero" })), { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Excesso", largura: 10, tipo: "numero" }, { titulo: "Situação", largura: 16 }],
       linhas: resumo,
     },
     {
       nome: "Materiais",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 42 }, { titulo: "Tipo", largura: 12 }, { titulo: "Qtd", largura: 7, tipo: "numero" }, { titulo: "Linhas no relatório", largura: 9, tipo: "numero" }, { titulo: "Contagem desde o relatório de", largura: 18, tipo: "data" }, { titulo: "Dias com o técnico", largura: 18, tipo: "numero" }],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 42 }, { titulo: "Tipo", largura: 12 }, { titulo: "Qtd", largura: 7, tipo: "numero" }, { titulo: "Linhas no relatório", largura: 9, tipo: "numero" }, { titulo: "Contagem desde o relatório de", largura: 18, tipo: "data" }, { titulo: "Dias com o técnico", largura: 18, tipo: "numero" }],
       linhas,
     },
   ]);

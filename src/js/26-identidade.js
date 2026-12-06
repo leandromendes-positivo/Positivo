@@ -125,7 +125,7 @@ async function salvarUsuario(email, perfil, ativo, tecnicoId = '', nomeInformado
   exigirAdministrador(); email = String(email || '').trim().toLowerCase();
   if (!emailValido(email) || !PERFIS[perfil] || typeof ativo !== 'boolean') throw new Error('Confira o e-mail e o perfil informado.');
   if (Acesso.modo !== 'firebase') throw new Error('O cadastro de acessos exige conexão com o Firebase.');
-  if (perfil === 'tecnico' && !tecnicoId) throw new Error('Selecione o técnico e a UF do estoque.');
+  if (perfil === 'tecnico' && !tecnicoId) throw new Error('Selecione o técnico e o Centro de Custo do estoque.');
   const nome=nomeInformado===undefined?undefined:limpar(nomeInformado);
   if(nome && (nome.length>80 || /[<>\u0000-\u001f\u007f]/u.test(nome)))throw new Error('Informe um nome de até 80 caracteres, sem símbolos < ou >.');
   const ref = Acesso.fs.doc(`usuarios/${email}`);
@@ -145,7 +145,7 @@ async function salvarUsuario(email, perfil, ativo, tecnicoId = '', nomeInformado
       const [cadastro, controle] = await Promise.all([tx.get(Acesso.fs.doc('cadastro/tecnicos')),tx.get(Acesso.fs.doc('portal/controle'))]);
       if(ativo&&cadastro.data()?.t?.[tid]?.excluido)throw new Error('Reative o cadastro do técnico antes de liberar o acesso.');
       const saldo = controle.exists ? await tx.get(Acesso.fs.doc(`saldos_tecnicos/${novoId}/geracoes/${controle.data().geracao}`)) : null;
-      if (ativo && (!cadastro.data()?.t?.[tid] || (cadastro.data().t[tid].regiao !== regiao && (!saldo?.exists || saldo.data().tid !== tid || saldo.data().regiao !== regiao)))) throw new Error('O cadastro ou a UF mudou. Atualize antes de vincular.');
+      if (ativo && (!cadastro.data()?.t?.[tid] || (cadastro.data().t[tid].regiao !== regiao && (!saldo?.exists || saldo.data().tid !== tid || saldo.data().regiao !== regiao)))) throw new Error('O cadastro ou o Centro de Custo mudou. Atualize antes de vincular.');
       if (anterior(novoId)?.exists && anterior(novoId).data().email !== email) throw new Error('Este estoque já está vinculado a outro e-mail. Desvincule o acesso anterior primeiro.');
       vinculo = {email, tid, regiao};
     }

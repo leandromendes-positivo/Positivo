@@ -86,7 +86,7 @@ function tabelaUsadas(D) {
     <thead><tr>
       <th class="col-sel"><input type="checkbox" data-mudar="marcar-pagina" ${todosMarcados ? "checked" : ""} aria-label="Selecionar página"></th>
       ${thOrdenavel("Técnico", "nome", s.ordem, "us")}
-      <th>UF</th>
+      <th>Centro de Custo</th>
       ${thOrdenavel("Chamado", "chamado", s.ordem, "us")}
       ${thOrdenavel("Material", "mat", s.ordem, "us")}
       <th class="num">Qtd</th>
@@ -131,7 +131,7 @@ function tabelaDevolvidas(D) {
   const total = somar(lista, (d) => d.qtd);
   return `<p class="nota-aba">${icone("info")}<span>${plural(total, "peça devolvida", "peças devolvidas")}, ${fmtPct(noPrazo / Math.max(1, total))} dentro do prazo aplicado na devolução. Tempo médio com o técnico: ${fmtNum1(somar(lista, (d) => d.dias * d.qtd) / Math.max(1, total))} dias.</span></p>
   <div class="tabela-rolagem"><table class="tabela">
-    <thead><tr><th>Técnico</th><th>UF</th><th>Chamado</th><th>Material</th><th>Data FT</th><th>Saiu do relatório</th><th class="num">Dias com o técnico</th><th>Prazo</th></tr></thead>
+    <thead><tr><th>Técnico</th><th>Centro de Custo</th><th>Chamado</th><th>Material</th><th>Data FT</th><th>Saiu do relatório</th><th class="num">Dias com o técnico</th><th>Prazo</th></tr></thead>
     <tbody>${pagina.map((d) => `<tr>
       <td class="col-tec"><button class="link-forte" data-acao="tecnico" data-tid="${esc(d.tid)}">${esc(nomeTecnico(d.tid))}</button></td>
       <td>${regiaoTag(d.regiao)}</td>
@@ -151,7 +151,7 @@ async function exportarUsadas() {
     const linhas = E.devolucoes.filter(d=>(d.tipo||'usadas')==='usadas').sort((a, b) => comparar(b.em, a.em)).map((d) => [nomeTecnico(d.tid), d.regiao, d.chamado, d.mat, E.catalogo[d.mat] || "", d.dataFT, d.em, d.dias, d.dias <= prazoDaDevolucao(d) ? "No prazo" : "Atrasada", d.qtd]);
     return exportarExcel(`pecas-devolvidas-${D.hoje}.xlsx`, [{
       nome: "Devolvidas",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Saiu do relatório", largura: 16, tipo: "data" }, { titulo: "Dias com o técnico", largura: 10, tipo: "numero" }, { titulo: "Prazo", largura: 10 }, { titulo: "Qtd", largura: 6, tipo: "numero" }],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Saiu do relatório", largura: 16, tipo: "data" }, { titulo: "Dias com o técnico", largura: 10, tipo: "numero" }, { titulo: "Prazo", largura: 10 }, { titulo: "Qtd", largura: 6, tipo: "numero" }],
       linhas,
     }]);
   }
@@ -159,7 +159,7 @@ async function exportarUsadas() {
   await exportarExcel(`pecas-usadas-${D.hoje}.xlsx`, [{
     nome: "Peças usadas",
     colunas: [
-      { titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Chamado", largura: 14 },
+      { titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Chamado", largura: 14 },
       { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" },
       { titulo: "Dias com a peça", largura: 9, tipo: "numero" }, { titulo: "Situação", largura: 16 },
       { titulo: "Previsão", largura: 12, tipo: "data" }, { titulo: "Observação", largura: 30 },

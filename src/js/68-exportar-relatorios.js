@@ -48,9 +48,9 @@ function abasRelatorio(r) {
   const c = (titulo, largura = 20, tipo = 'texto') => ({ titulo, largura, tipo });
   const n = (titulo, largura = 16) => c(titulo, largura, 'numero'), d = titulo => c(titulo, 18, 'data');
   return [
-    { nome: 'Inventário atual', colunas: [c('Técnico', 34), c('UF', 8), c('Localidade', 18), c('Tipo', 12), c('Código', 22), c('Descrição', 50), n('Quantidade'), c('Situação', 26), n('Dias com o técnico'), n('Prazo em dias'), n('Dias de atraso'), d('Contagem desde'), d('Data FT'), d('Previsão'), c('Agendado por', 22), c('Chamado', 22), c('Nota fiscal', 22), c('Tipo de envio', 22), c('Conta para limite', 18)],
+    { nome: 'Inventário atual', colunas: [c('Técnico', 34), c('Centro de Custo', 20), c('Localidade', 18), c('Tipo', 12), c('Código', 22), c('Descrição', 50), n('Quantidade'), c('Situação', 26), n('Dias com o técnico'), n('Prazo em dias'), n('Dias de atraso'), d('Contagem desde'), d('Data FT'), d('Previsão'), c('Agendado por', 22), c('Chamado', 22), c('Nota fiscal', 22), c('Tipo de envio', 22), c('Conta para limite', 18)],
       linhas: r.estoque.map(i => [i.nome, i.regiao, i.localidade, rotuloTipoPeca(i.tipo), String(i.mat), i.desc, i.qtd, i.situacao, i.dias, i.prazo, i.atraso, i.tipo === 'novas' ? i.contagemDesde : i.desde, i.dataFT, i.previsao, i.previsao ? autorPrevisao(i) : '', String(i.chamado || ''), String(i.nf || ''), i.tipoEnvio || '', i.tipo === 'novas' ? i.conta ? 'Sim' : 'Não' : 'Não se aplica']) },
-    { nome: 'Movimentações', colunas: [d('Saída observada'), c('Técnico', 34), c('UF', 8), c('Localidade', 18), c('Tipo', 12), c('Código', 22), c('Descrição', 50), n('Quantidade'), c('Destino', 27), n('Dias na saída'), n('Prazo na saída'), c('Pontualidade', 20), d('Contagem desde'), d('Data FT'), c('Chamado', 22), c('Nota fiscal', 22), c('Condição da devolução', 36), c('Classificado por', 32), c('Classificado em', 23), c('Observação da classificação', 45)],
+    { nome: 'Movimentações', colunas: [d('Saída observada'), c('Técnico', 34), c('Centro de Custo', 20), c('Localidade', 18), c('Tipo', 12), c('Código', 22), c('Descrição', 50), n('Quantidade'), c('Destino', 27), n('Dias na saída'), n('Prazo na saída'), c('Pontualidade', 20), d('Contagem desde'), d('Data FT'), c('Chamado', 22), c('Nota fiscal', 22), c('Condição da devolução', 36), c('Classificado por', 32), c('Classificado em', 23), c('Observação da classificação', 45)],
       linhas: r.saidas.map(i => [i.em, i.nome, i.regiao, i.localidade, rotuloTipoPeca(i.tipo), String(i.mat), i.desc, i.qtd, DESTINOS_NOVAS[i.destino] || 'A classificar', i.dias, i.prazo, i.destino !== 'devolucao' ? 'Não se aplica' : i.pontual === null ? 'Sem data suficiente' : i.pontual ? 'No prazo' : 'Com atraso', i.contagemDesde || i.desde, i.dataFT, String(i.chamado || ''), String(i.nf || ''), condicaoDevolucao(i), i.classificadoPor?.email || '', i.classificadoEm || '', i.observacaoClassificacao || '']) },
 
   ];
@@ -140,7 +140,7 @@ async function gerarExcelRelatorio(r, formato = 'indicadores') {
     faixaExcel(prioridades, 16, 1, 12, graficos[3].nota, { tamanho: 10, cor: XL_COR.suave, altura: 24 });
     const fila = prioridadesRelatorio(r);
     faixaExcel(prioridades, 18, 1, 12, `Acompanhar primeiro · ${Math.min(8, fila.length)} de ${fila.length} técnicos com atraso ou excesso de novas`, { tamanho: 13, bold: true, altura: 25 });
-    const colunas = [[1, 6, 'Técnico / UF'], [7, 8, 'Em atraso'], [9, 10, 'Devolvidas no período'], [11, 12, 'Excesso de novas']];
+    const colunas = [[1, 6, 'Técnico / Centro de Custo'], [7, 8, 'Em atraso'], [9, 10, 'Devolvidas no período'], [11, 12, 'Excesso de novas']];
     colunas.forEach(([col, fim, titulo]) => faixaExcel(prioridades, 19, col, fim, titulo, { tamanho: 10, cor: XL_COR.branco, fundo: XL_COR.tinta, bold: true, altura: 28 }));
     fila.slice(0, 8).forEach((t, n) => {
       const valores = [`${t.nome} · ${t.regiao}`, t.atrasadas, t.devolvidas, t.excesso === null ? '—' : t.excesso];
@@ -210,7 +210,7 @@ async function gerarPdfRelatorio(r) {
   texto(`Acompanhar primeiro · ${Math.min(8, fila.length)} de ${fila.length} técnicos com atraso ou excesso`, 14, 132, 11, XL_COR.tinta, true);
   const xs = [14, 154, 189, 241], larguras = [140, 35, 52, 42];
   doc.setFillColor(XL_COR.tinta); doc.rect(14, 137, 269, 8, 'F');
-  ['Técnico / UF', 'Em atraso', 'Devolvidas no período', 'Excesso de novas'].forEach((t, n) => texto(t, xs[n] + 3, 142, 8, XL_COR.branco, true, larguras[n] - 6));
+  ['Técnico / Centro de Custo', 'Em atraso', 'Devolvidas no período', 'Excesso de novas'].forEach((t, n) => texto(t, xs[n] + 3, 142, 8, XL_COR.branco, true, larguras[n] - 6));
   fila.slice(0, 8).forEach((t, n) => {
     const y = 145 + n * 5.2; doc.setFillColor(n % 2 ? XL_COR.branco : XL_COR.fundo); doc.rect(14, y, 269, 5.2, 'F');
     [`${t.nome} · ${t.regiao}`, fmtNum(t.atrasadas), fmtNum(t.devolvidas), t.excesso === null ? '—' : fmtNum(t.excesso)].forEach((v, j) => texto(v, xs[j] + 3, y + 3.7, 8, j === 1 && t.atrasadas ? CORES_RELATORIO[1] : XL_COR.tinta, false, larguras[j] - 6));

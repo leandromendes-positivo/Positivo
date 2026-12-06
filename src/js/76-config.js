@@ -114,22 +114,22 @@ async function exportarTudo() {
     abaExportacaoRmdf(),
     {
       nome: "Peças usadas",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Dias", largura: 7, tipo: "numero" }, { titulo: "Situação", largura: 16 }, { titulo: "Previsão", largura: 12, tipo: "data" }, { titulo: "Observação", largura: 30 }, { titulo: "Qtd", largura: 6, tipo: "numero" }],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Dias", largura: 7, tipo: "numero" }, { titulo: "Situação", largura: 16 }, { titulo: "Previsão", largura: 12, tipo: "data" }, { titulo: "Observação", largura: 30 }, { titulo: "Qtd", largura: 6, tipo: "numero" }],
       linhas: [...D.itens].sort((a, b) => b.dias - a.dias).map((i) => [i.nome, i.regiao, i.chamado, i.mat, i.desc, i.dataFT, i.dias, STATUS[i.status].rotulo, i.previsao, i.obs, i.qtd]),
     },
     {
       nome: "Estoque por técnico",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Peças novas", largura: 10, tipo: "numero" }, { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Situação", largura: 16 }],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Peças novas", largura: 10, tipo: "numero" }, { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Situação", largura: 16 }],
       linhas: D.tecnicos.filter((t) => t.estoqueConhecido || t.temDados).map((t) => [t.nome, t.regiao, t.estoqueConhecido ? t.novasQtd : "", t.meta ? t.meta : "", STATUS_NOVAS[t.statusNovas].rotulo]),
     },
     {
       nome: "Devolvidas",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Saiu do relatório", largura: 16, tipo: "data" }, { titulo: "Dias com o técnico", largura: 10, tipo: "numero" }, { titulo: "Quantidade", largura: 10, tipo: "numero" }, {titulo:"Tipo",largura:12}],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 }, { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Saiu do relatório", largura: 16, tipo: "data" }, { titulo: "Dias com o técnico", largura: 10, tipo: "numero" }, { titulo: "Quantidade", largura: 10, tipo: "numero" }, {titulo:"Tipo",largura:12}],
       linhas: [...E.devolucoes].sort((a, b) => comparar(b.em, a.em)).map((d) => [nomeTecnico(d.tid), d.regiao, d.chamado, d.mat, E.catalogo[d.mat] || "", d.dataFT, d.em, d.dias, d.qtd, rotuloTipoPeca(d.tipo)]),
     },
     {
       nome: "Saídas de novas",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "Material", largura: 14 }, { titulo: "Descrição", largura: 40 }, { titulo: "Quantidade", largura: 10, tipo: "numero" }, { titulo: "Primeira observação", largura: 18, tipo: "data" }, { titulo: "Saída observada", largura: 18, tipo: "data" }, { titulo: "Dias observados", largura: 12, tipo: "numero" }, { titulo: "Destino", largura: 24 }, { titulo: "Condição da devolução", largura: 36 }, { titulo: "Classificado por", largura: 32 }, { titulo: "Classificado em", largura: 23 }, { titulo: "Observação da classificação", largura: 45 }],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Material", largura: 14 }, { titulo: "Descrição", largura: 40 }, { titulo: "Quantidade", largura: 10, tipo: "numero" }, { titulo: "Primeira observação", largura: 18, tipo: "data" }, { titulo: "Saída observada", largura: 18, tipo: "data" }, { titulo: "Dias observados", largura: 12, tipo: "numero" }, { titulo: "Destino", largura: 24 }, { titulo: "Condição da devolução", largura: 36 }, { titulo: "Classificado por", largura: 32 }, { titulo: "Classificado em", largura: 23 }, { titulo: "Observação da classificação", largura: 45 }],
       linhas: [...E.movimentos].sort((a,b) => comparar(b.em,a.em)).map((m) => [nomeTecnico(m.tid),m.regiao,m.mat,E.catalogo[m.mat] || '',m.qtd,m.desde,m.em,m.dias,DESTINOS_NOVAS[m.destino] || m.destino,condicaoDevolucao(m),m.classificadoPor?.email || '',m.classificadoEm || '',m.observacaoClassificacao || '']),
     },
     {

@@ -40,7 +40,7 @@ function renderTecnicos() {
     ${lista.length ? `<div class="tabela-rolagem"><table class="tabela">
       <thead><tr>
         ${thOrdenavel("Nome", "nome", s.ordem, "tc")}
-        <th>UF</th><th><span class="contato-whatsapp">${icone("whatsapp")}WhatsApp</span></th>
+        <th>Centro de Custo</th><th><span class="contato-whatsapp">${icone("whatsapp")}WhatsApp</span></th>
         ${thOrdenavel("Usadas", "usadas", s.ordem, "tc", "num")}<th class="num">RMDF</th>
         ${thOrdenavel("Atrasadas", "atrasadas", s.ordem, "tc", "num")}
         ${thOrdenavel("Mais antiga", "maxDias", s.ordem, "tc", "num")}
@@ -166,7 +166,7 @@ async function exportarTecnicos() {
   const D = derivar();
   await exportarExcel(`tecnicos-${D.hoje}.xlsx`, [{
     nome: "Técnicos",
-    colunas: [{ titulo: "Nome", largura: 30 }, { titulo: "Nome no relatório", largura: 30 }, { titulo: "UF", largura: 5 },
+    colunas: [{ titulo: "Nome", largura: 30 }, { titulo: "Nome no relatório", largura: 30 }, { titulo: "Centro de Custo", largura: 20 },
       { titulo: "WhatsApp", largura: 16 }, { titulo: "E-mail", largura: 26 }, { titulo: "Usadas pendentes", largura: 10, tipo: "numero" },
       { titulo: "Peças RMDF", largura: 12, tipo: "numero" }, { titulo: "Atrasadas", largura: 10, tipo: "numero" }, { titulo: "Dias da mais antiga", largura: 10, tipo: "numero" }, { titulo: "Peças novas", largura: 10, tipo: "numero" },
       { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Situação do estoque", largura: 16 }, { titulo: "Devolução média (dias)", largura: 10, tipo: "numero" }, { titulo: "Observação", largura: 30 }, { titulo: "Prazo usadas (dias)", largura: 18, tipo: "numero" }, { titulo: "Regra usadas", largura: 16 }, { titulo: "Prazo novas (dias)", largura: 18, tipo: "numero" }, { titulo: "Regra novas", largura: 16 }, { titulo: "Capital / interior", largura: 18 }],

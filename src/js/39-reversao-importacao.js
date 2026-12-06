@@ -3,7 +3,7 @@ function validarReversaoImportacao(imp, indice) {
   if(!imp?.id||imp.desfeito)throw new Error('Esta importação já foi desfeita ou não está disponível.');
   const chaves=imp.chaves||[];
   if(!chaves.length||new Set(chaves).size!==chaves.length)throw new Error('A importação não tem uma lista válida de planilhas.');
-  if(imp.escopoParcial||chaves.some(c=>! /^(novas|usadas|rmdf):(PR|SC|RS)$/.test(c)))throw new Error('A importação contém uma UF fora da operação e não pode ser desfeita.');
+  if(imp.escopoParcial||chaves.some(c=>! /^(novas|usadas|rmdf):(PR|SC|RS)$/.test(c)))throw new Error('A importação contém um Centro de Custo fora da operação e não pode ser desfeita.');
   for(const chave of chaves){
     if(indice.arquivos?.[chave]?.lote!==imp.id)throw new Error('Outra importação já atualizou estas planilhas. Recarregue o histórico antes de desfazer.');
     if(indice.reversivel?.[chave]===false||!Object.hasOwn(indice.anterior||{},chave))throw new Error('A versão anterior desta importação não está mais disponível.');

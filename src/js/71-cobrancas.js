@@ -183,7 +183,7 @@ async function exportarCobrancas() {
   }, {
     nome: contexto.aba.rotulo,
     colunas: [
-      { titulo: "Técnico", largura: 30 }, { titulo: "UF", largura: 5 }, { titulo: "WhatsApp", largura: 16 },
+      { titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "WhatsApp", largura: 16 },
       { titulo: "Chamado", largura: 14 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 40 },
       { titulo: "Data FT", largura: 12, tipo: "data" }, { titulo: "Dias com a peça", largura: 9, tipo: "numero" },
       { titulo: "Dias de atraso", largura: 9, tipo: "numero" }, { titulo: "Situação", largura: 16 },

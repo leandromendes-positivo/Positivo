@@ -6,7 +6,7 @@ function paginaPermitida(id) {
   return !PAGINAS[id].tecnico && (!PAGINAS[id].admin || podeAdministrar());
 }
 function chaveSaldoTecnico(tid, regiao) {
-  if (!/^[A-Z0-9_.-]{1,120}$/.test(tid) || !['PR','SC','RS'].includes(regiao)) throw new Error('Identificação ou UF do técnico inválida.');
+  if (!/^[A-Z0-9_.-]{1,120}$/.test(tid) || !['PR','SC','RS'].includes(regiao)) throw new Error('Identificação ou Centro de Custo do técnico inválida.');
   return `${regiao}--${tid}`;
 }
 function opcoesVinculoTecnico() {

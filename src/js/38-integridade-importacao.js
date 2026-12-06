@@ -46,19 +46,19 @@ function autorizacoesImportacao(pessoas,ferias,cadastro){
  return {autorizados,nomes,novos,avisos};
 }
 function dadosPecaRigorosa(i,tipo,p){
- return {tid:p.tid,matricula:p.matricula,regiao:p.regiao,mat:docImportacao(i.mat),nf:docImportacao(i.nf),remessa:docImportacao(i.remessa),chamado:chamadoImportacao(i.chamado),tipoEnvio:tipo==='novas'?String(i.tipoEnvio||'SEM TIPO').trim().toUpperCase():'',dataFT:i.dataFT||'',matSol:docImportacao(i.matSol),qtd:i.qtd};
+ return {tid:p.tid,matricula:p.matricula,regiao:p.regiao,mat:docImportacao(i.mat),nf:docImportacao(i.nf),remessa:docImportacao(i.remessa),chamado:chamadoImportacao(i.chamado),tipoEnvio:String(i.tipoEnvio||(tipo==='novas'?'SEM TIPO':'')).trim().toUpperCase(),dataFT:i.dataFT||'',matSol:docImportacao(i.matSol),qtd:i.qtd};
 }
 function identidadePecaRigorosa(i,tipo){
- return JSON.stringify([i.matricula,i.tid,i.regiao,tipo,i.mat,i.nf||'',i.remessa||'',i.chamado||'',tipo==='novas'?i.tipoEnvio||'':'',tipo==='usadas'?i.dataFT||'':'']);
+ return JSON.stringify([i.matricula,i.tid,i.regiao,tipo,i.mat,i.nf||'',i.remessa||'',i.chamado||'',i.tipoEnvio||'',tipo==='usadas'?i.dataFT||'':'']);
 }
 function motivoLinhaRigorosa(i,tipo){
  if(i.problemaLeitura)return i.problemaLeitura;
  if(!i.mat||!Number.isSafeInteger(i.qtd)||i.qtd<0)return 'Material ou quantidade inválida';
  if(i.qtd===0)return '';
  if(!i.nf&&!i.remessa&&!i.chamado)return 'Sem NF, remessa ou chamado para distinguir a peça';
- if(tipo==='usadas'&&(!i.dataFT||!/^\d{4}-\d{2}-\d{2}/.test(i.dataFT)))return 'Usada sem Data FT válida';
- if(tipo==='novas'&&ppImportacao(i.tipoEnvio)&&!/^\d{1,32}$/.test(i.chamado||''))return 'PP sem número de chamado válido';
- if([i.mat,i.nf,i.remessa,i.chamado].some(v=>v&&(/^\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(v)||v.length>120)))return 'Identificador inválido ou em notação científica';
+ if(tipo==='usadas'&&(!i.dataFT||!/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(i.dataFT)||somaDias(i.dataFT.slice(0,10),0)!==i.dataFT.slice(0,10)||i.dataFT.slice(0,10)>hojeISO()))return 'Usada sem Data FT válida';
+ if(ppImportacao(i.tipoEnvio)&&!/^\d{1,32}$/.test(i.chamado||''))return 'PP sem número de chamado válido';
+ if([i.mat,i.nf,i.remessa,i.chamado].some(v=>v&&(/^\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(v)||v==='ID_NUMERICO_IMPRECISO'||v.length>120)))return 'Identificador inválido ou em notação científica';
  return '';
 }
 async function analisarRelatorioRigoroso(lido,autorizacao){
@@ -116,7 +116,7 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
   const episodio=continua?ant.episodio||lote:lote;
   const k=continua?ant.k:'p-'+i.idRef+'-'+episodio;
   const linha={k,ref:i.ref,idRef:i.idRef,episodio,tid:i.tid,matricula:i.matricula,regiao:R,mat:i.mat,nf:i.nf,remessa:i.remessa,chamado:i.chamado,desde:continua?ant.desde:candidato?.desde||hoje,qtd:i.qtd,
-    ...(tipo==='novas'?{tipoEnvio:i.tipoEnvio,linhas:1}:{dataFT:i.dataFT||null,matSol:i.matSol||'',qtdUso:Math.max(i.qtd,ant?.qtdUso||0)})};
+    ...(tipo==='novas'?{tipoEnvio:i.tipoEnvio,linhas:1}:{dataFT:i.dataFT||null,tipoEnvio:i.tipoEnvio||'',matSol:i.matSol||'',qtdUso:Math.max(i.qtd,ant?.qtdUso||0)})};
   // Perdas legadas ou não atribuíveis a uma referência exata bloqueiam cobrança; nunca redistribuir a perda.
   const perdidas=ativosExtravios.filter(p=>p.tid===i.tid&&p.regiao===R&&p.mat===i.mat&&p.tipo===tipo);
   if(perdidas.length)linha.bloqueioCobranca='Há extravio ativo deste material; conferir antes de cobrar';

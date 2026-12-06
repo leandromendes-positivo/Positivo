@@ -78,7 +78,7 @@ const caminhoParte = (tipo, regiao, gen, parte) => `dados/${tipo === "usadas" ? 
 function decodificarUsada(l, regiao) {
   return { k: l[0], tid: l[1], regiao, nf: l[2], remessa: l[3], mat: l[4], chamado: l[5], dataFT: l[6] || null, qtd: l[7], desde: l[8], matSol: l[9] || "", qtdUso: l[10] || l[7], ...(l[11]?{episodio:l[11]}:{}), ...(l[12]?{perdaBaixada:l[12]}:{}), ...(l[13]||{}) };
 }
-const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0, ...(u.ref?[{ref:u.ref,idRef:u.idRef,matricula:u.matricula,...(u.bloqueioCobranca?{bloqueioCobranca:u.bloqueioCobranca}:{})}]:[])];
+const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0, ...(u.ref?[{ref:u.ref,idRef:u.idRef,matricula:u.matricula,tipoEnvio:u.tipoEnvio||'',...(u.bloqueioCobranca?{bloqueioCobranca:u.bloqueioCobranca}:{})}]:[])];
 function decodificarNova(l, regiao) {
   return { tid: l[0], regiao, mat: l[1], tipoEnvio: l[2], qtd: l[3], linhas: l[4], desde: l[5], ...(l[6]?{episodio:l[6]}:{}), ...(l[7]||{}) };
 }

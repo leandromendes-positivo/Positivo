@@ -19,8 +19,9 @@ export async function prepararPortalExistente(db) {
       for(const compacta of snap.data().itens) {
         const l=Array.isArray(compacta)?compacta:compacta.cp_lista;
         if(!Array.isArray(l))throw new Error('Linha compacta inválida no estoque.');
-        if(tipo!=='novas')(tipo==='rmdf'?rmdf:usadas).push({k:l[0],tid:l[1],regiao,nf:l[2],remessa:l[3],mat:l[4],chamado:l[5],dataFT:l[6]||'',qtd:l[7],desde:l[8]});
-        else novas.push({tid:l[0],regiao,mat:l[1],tipoEnvio:l[2],qtd:l[3],desde:l[5]});
+        const linha=tipo!=='novas'?{k:l[0],tid:l[1],regiao,nf:l[2],remessa:l[3],mat:l[4],chamado:l[5],dataFT:l[6]||'',qtd:l[7],desde:l[8],...(l[13]||{})}:{tid:l[0],regiao,mat:l[1],tipoEnvio:l[2],qtd:l[3],desde:l[5],...(l[7]||{})};
+        if(indice.integridade===1&&(!linha.ref||!Object.hasOwn(indice.autorizados||{},regiao+'--'+linha.tid)||indice.autorizados[regiao+'--'+linha.tid]!==linha.matricula||indice.gruposBloqueados?.[chave]))continue;
+        (tipo==='novas'?novas:tipo==='rmdf'?rmdf:usadas).push(linha);
       }
     }
   }

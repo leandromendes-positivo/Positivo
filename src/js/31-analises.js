@@ -36,10 +36,10 @@ function linhasConsulta(D = derivar()) {
     const desc = E.catalogo[i.mat] || '';
     linhas.push({ ...i, nome: t?.nome || nomeTecnico(i.tid), nomeOriginal: cad?.nome || '', localidade: cad?.localidade || '', tipoTec: 'tecnico', desc, familia: familiaPeca(desc) });
   };
-  for (const i of D.retornos) completar({ ...i, origem: 'atual', data: (i.dataFT || i.desde || '').slice(0, 10), referencia: i.dataFT ? 'Data FT' : 'Primeira observação', situacao: STATUS[i.status].rotulo });
+  for (const i of D.retornos) completar({ ...i, origem: 'atual', data: ((i.tipo==='rmdf'&&i.ref?i.desde:i.dataFT||i.desde)||'').slice(0, 10), referencia: i.dataFT&&!(i.tipo==='rmdf'&&i.ref) ? 'Data FT' : 'Primeira observação', situacao: i.bloqueioCobranca?'Conferir extravio · cobrança bloqueada':STATUS[i.status].rotulo });
   for (const t of D.tecnicos) for (const n of t.novasLinhas) {
     const prazo = prazoDoTecnico(n.tid, 'novas', D.cfg), atraso = Math.max(0, n.dias - prazo);
-    completar({ ...n, prazo, tipo: 'novas', origem: 'atual', data: n.contagemDesde, referencia: 'Primeiro relatório acompanhado', atraso, atrasada: atraso > 0, status: atraso > 0 ? 'atrasada' : 'no_prazo', situacao: atraso > 0 ? 'Acima de ' + prazo + ' dias' : 'No prazo observado' });
+    completar({ ...n, prazo, tipo: 'novas', origem: 'atual', data: n.contagemDesde, referencia: 'Primeiro relatório acompanhado', atraso, atrasada: atraso > 0, status: atraso > 0 ? 'atrasada' : 'no_prazo', situacao: n.bloqueioCobranca?'Conferir extravio · cobrança bloqueada':atraso > 0 ? 'Acima de ' + prazo + ' dias' : 'No prazo observado' });
   }
   for (const d of E.devolucoes) completar({ ...d, prazo: prazoDaDevolucao(d, d.tipo, D.cfg), tipo: d.tipo || 'usadas', origem: 'devolvida', data: d.em.slice(0, 10), referencia: 'Saída do relatório', status: 'devolvida', situacao: 'Devolvida', atrasada: d.dias > prazoDaDevolucao(d, d.tipo, D.cfg), atraso: Math.max(0, d.dias - prazoDaDevolucao(d, d.tipo, D.cfg)) });
   for (const m of E.movimentos) completar({ ...m, prazo: prazoDaDevolucao(m, 'novas', D.cfg), tipo: 'novas', origem: 'saida', data: m.em.slice(0, 10), referencia: 'Saída do relatório', status: m.destino, situacao: situacaoSaidaNova(m), atrasada: m.dias > prazoDaDevolucao(m, 'novas', D.cfg), atraso: Math.max(0, m.dias - prazoDaDevolucao(m, 'novas', D.cfg)) });

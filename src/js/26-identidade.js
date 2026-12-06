@@ -214,6 +214,7 @@ function bloquearSessao(mensagem = 'Seu acesso foi desativado. Procure o adminis
   for (const parar of E.ouvintes) parar(); E.ouvintes = [];
   if (typeof limparPessoasPrivadas === 'function') limparPessoasPrivadas();
   if (typeof limparExtravios === 'function') limparExtravios();
+  if (typeof limparConferenciasRigorosas === 'function') limparConferenciasRigorosas();
   E.ferias = []; E.usadas = []; E.novas = []; E.rmdf = []; E.cadastro = {}; E.acomp = {}; E.acompLegado = {};
   E.agendamentos = []; E.contatos = []; E.anotacoes = []; E.usuarios = [];
   E.devolucoes = []; E.movimentos = []; E.historico = []; E.importacoes = [];

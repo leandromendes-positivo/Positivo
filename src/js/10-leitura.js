@@ -102,7 +102,7 @@ async function lerXLSX(buf) {
   const linhas = XLSX.utils.sheet_to_json(aba, { header: 1, raw: true, defval: "" });
   return linhas.map((l) => l.map((v) => {
     if (v instanceof Date) return `${pad2(v.getDate())}/${pad2(v.getMonth() + 1)}/${v.getFullYear()} ${pad2(v.getHours())}:${pad2(v.getMinutes())}`;
-    if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v).replace(".", ",");
+    if (typeof v === "number") return Number.isInteger(v) ? (Number.isSafeInteger(v)?String(v):'ID_NUMERICO_IMPRECISO') : String(v).replace(".", ",");
     return String(v == null ? "" : v);
   }));
 }
@@ -150,6 +150,8 @@ async function lerRelatorio(arquivo, opcoes = {}) {
     assinatura = texto;
   }
   const { i: iCab, mapa } = acharCabecalho(linhas);
+  const rigorosa=opcoes.rigorosa===true||(typeof Acesso!=='undefined'&&Acesso.modo==='firebase');
+  if(rigorosa){const campos=linhas[iCab].map(c=>CAMPO_POR_CABECALHO.get(normCabecalho(c))).filter(Boolean);if(new Set(campos).size!==campos.length)throw new ErroLeitura('Há colunas de referência duplicadas. Confira o cabeçalho antes de importar.');}
   const avisos = [];
 
   let tipoCab = null;
@@ -168,7 +170,7 @@ async function lerRelatorio(arquivo, opcoes = {}) {
   if (!regiao) {
     throw new ErroLeitura("Não identifiquei a região pelo nome do arquivo. Escolha a região ou renomeie como \"PR Usadas.csv\".", { precisa: "regiao", tipo });
   }
-  if (!("mat" in mapa) && "matSol" in mapa) { mapa.mat = mapa.matSol; if (!("desc" in mapa) && "descSol" in mapa) mapa.desc = mapa.descSol; }
+  if (!rigorosa && !("mat" in mapa) && "matSol" in mapa) { mapa.mat = mapa.matSol; if (!("desc" in mapa) && "descSol" in mapa) mapa.desc = mapa.descSol; }
   if (!("mat" in mapa)) throw new ErroLeitura("O arquivo não tem a coluna de material (Material Enviado).");
   if (tipo !== "novas" && !("dataFT" in mapa)) avisos.push("Sem a coluna Data FT: os dias serão contados a partir da primeira importação.");
 
@@ -178,7 +180,6 @@ async function lerRelatorio(arquivo, opcoes = {}) {
   };
   if (!("qtd" in mapa)) throw new ErroLeitura("A planilha precisa da coluna Qtd ou Quantidade. Nenhum saldo foi atualizado.");
   const itens = [];
-  const rigorosa=opcoes.rigorosa===true||(typeof Acesso!=='undefined'&&Acesso.modo==='firebase');
   let lidas = 0, ignoradas = 0, datasRuins = 0;
   for (let r = iCab + 1; r < linhas.length; r++) {
     const linha = linhas[r];
@@ -190,7 +191,7 @@ async function lerRelatorio(arquivo, opcoes = {}) {
     const qtd = brutoQtd ? Number(brutoQtd.replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.')) : NaN;
     if(rigorosa){
       const brutoFT=val(linha,'dataFT'),dataFT=tipo==='novas'?'':parseDataTexto(brutoFT);
-      itens.push({tecNome,tecChave:chaveTexto(tecNome),linhaOrigem:r+1,nf:val(linha,'nf'),remessa:val(linha,'remessa'),matSol:codigoMaterial(val(linha,'matSol')),mat,desc:val(linha,'desc')||val(linha,'descSol'),chamado:val(linha,'chamado'),qtd,dataFT:dataFT||'',tipoEnvio:tipo==='novas'?(val(linha,'tipoEnvio')||'SEM TIPO').toUpperCase():'',
+      itens.push({tecNome,tecChave:chaveTexto(tecNome),linhaOrigem:r+1,nf:val(linha,'nf'),remessa:val(linha,'remessa'),matSol:codigoMaterial(val(linha,'matSol')),mat,desc:val(linha,'desc')||val(linha,'descSol'),chamado:val(linha,'chamado'),qtd,dataFT:dataFT||'',tipoEnvio:(val(linha,'tipoEnvio')||(tipo==='novas'?'SEM TIPO':'')).toUpperCase(),
         ...(!mat||!Number.isSafeInteger(qtd)||qtd<0?{problemaLeitura:'Material ou quantidade inválida'}:{})});
       continue;
     }

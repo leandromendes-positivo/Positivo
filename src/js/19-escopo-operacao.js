@@ -39,6 +39,11 @@ function aplicarEscopoOperacao(){
   for(const campo of ['usadas','novas','rmdf','devolucoes','movimentos','ferias','usuarios','agendamentos','contatos','anotacoes']){
     E[campo]=(E[campo]||[]).filter(d=>!regiaoDesativada(d.regiao)&&!regiaoDesativada(d.uf)&&!regiaoDesativada(d.tecnicoId)&&!regiaoDesativada(d.confirmacao?.regiao));
   }
+  // Após a primeira validação rigorosa, a foto antiga não validada continua no banco,
+  // mas nunca entra em saldos, indicadores ou cobranças da operação.
+  if(E.indice?.integridade===1&&typeof filtroPecaRigorosa==='function'){
+    for(const tipo of ['novas','usadas','rmdf'])E[tipo]=E[tipo].filter(i=>filtroPecaRigorosa(i,tipo));
+  }
   const regioesPorTecnico=new Map();
   for(const p of [...E.usadas,...E.novas,...E.rmdf])if(!regioesPorTecnico.has(p.tid))regioesPorTecnico.set(p.tid,p.regiao);
   E.cadastro=Object.fromEntries(Object.entries(E.cadastro||{}).flatMap(([tid,c])=>{

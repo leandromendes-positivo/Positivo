@@ -1,5 +1,6 @@
 /* Planejamento puro da reversão. Usado no painel e na recuperação administrativa. */
 function validarReversaoImportacao(imp, indice) {
+  if(indice?.integridade===1)throw new Error('Importações rigorosas são corrigidas com uma nova foto integral e conferência das saídas; a reversão não pode reativar saldos antigos.');
   if(!imp?.id||imp.desfeito)throw new Error('Esta importação já foi desfeita ou não está disponível.');
   const chaves=imp.chaves||[];
   if(!chaves.length||new Set(chaves).size!==chaves.length)throw new Error('A importação não tem uma lista válida de planilhas.');

@@ -140,15 +140,25 @@ function reconciliarRmdfNoLote(fotos, fotoBase) {
 }
 
 /** Saldo oficial e arquivo de saídas entram juntos no Firebase. */
-async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, movimentos, hoje, portal }) {
+async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, movimentos, hoje, portal, conferencias=[], cadastroRigoroso=null, fontesRigorosas=[] }) {
   const docs = [];
   if (devolvidas.length) dividirEmPartes(devolvidas).forEach((itens,n)=>docs.push([`devolucoes/${lote}-${n}`,{data:hoje,lote,itens,atualizadoEm:agoraISO()}]));
   if (movimentos.length) dividirEmPartes(movimentos).forEach((itens,n)=>docs.push([`movimentos/${lote}-${n}`,{data:hoje,lote,itens}]));
+  if(conferencias.length)dividirEmPartes(conferencias).forEach((itens,n)=>docs.push([`conferencias_importacao/${lote}-${n}`,{lote,data:hoje,itens:itens.map((i,k)=>({...i,id:`${lote}-${n}-${k}`}))}]));
   if (docs.length > 450 || JSON.stringify(docs).length > 8000000) throw new Error('Este lote é muito grande. Importe menos regiões por vez.');
   if (Acesso.modo === 'firebase') {
     const ref = Acesso.fs.doc('dados/indice');
     await Acesso.fs.runTransaction(async tx => {
       const atual = await tx.get(ref);
+      if(cadastroRigoroso){
+        const cadRef=Acesso.fs.doc('cadastro/tecnicos'),cad=await tx.get(cadRef);
+        if(assinaturaRegistroImportacao(decodificarFS(cad.data()?.t||{}))!==cadastroRigoroso.assinatura)throw new Error('Cadastro operacional alterado durante a importação. Reabra e confira o lote.');
+        for(const f of fontesRigorosas){
+          const doc=await tx.get(Acesso.fs.doc(f.path));
+          if(!doc.exists||assinaturaRegistroImportacao(decodificarFS(doc.data()))!==f.assinatura)throw new Error('O cadastro de pessoas mudou durante a importação. Reabra e confira o lote.');
+        }
+        tx.set(cadRef,{...cad.data(),t:codificarFS(cadastroRigoroso.dados)});
+      }
       if ((atual.data()?.versao || 0) !== (indice.versao - 1)) throw Object.assign(new Error('Outra pessoa importou planilhas durante esta atualização. Recarregue e importe novamente.'), { amigavel: true });
       for (const [c,d] of docs) tx.set(Acesso.fs.doc(c),codificarFS(d));
       tx.set(Acesso.fs.doc(`importacoes/${lote}`),codificarFS(registro));
@@ -175,7 +185,10 @@ async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, 
  */
 async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   exigirAdministrador();
+  const rigorosa=Acesso.modo==='firebase'||opcoes.rigoroso===true;
   const hoje = hojeISO();
+  const dataRelatorio=rigorosa?(opcoes.dataRelatorio||''):hoje;
+  if(rigorosa&&(!/^\d{4}-\d{2}-\d{2}$/.test(dataRelatorio)||dataRelatorio>hoje||somaDias(dataRelatorio,0)!==dataRelatorio))throw new Error('Informe a data real da foto exportada (até hoje). Nenhum saldo foi alterado.');
   const agoraS = agoraISO();
   const lote = "L" + carimbo() + Math.random().toString(36).slice(2, 6);
   const gen = "g" + carimbo() + crypto.randomUUID().replaceAll("-", "");
@@ -192,22 +205,50 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
     entradas.forEach(([chave],i) => fotoBase[chave.split(':')[0]].push(...listas[i]));
   }
 
+  let autorizacao=null,cadastroBase=E.cadastro,fontesRigorosas=[],revisoes=[],historicoImportacoes=[];
+  const bloqueados={...(indiceBase.gruposBloqueados||{})};
+  if(rigorosa){
+    aoProgresso('Validando a lista de colaboradores cadastrados…');
+    const [pessoas,ferias,cad,revisoesDocs,historico]=await Promise.all([Armazem.consultar('pessoas',{servidor:true}),Armazem.consultar('ferias',{servidor:true}),Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.consultar('conferencias_importacao',{servidor:true}),Armazem.consultar('importacoes',{servidor:true})]);
+    cadastroBase=cad?.t||{};
+    autorizacao=autorizacoesImportacao(pessoas,ferias,cadastroBase);
+    if(!Object.keys(autorizacao.autorizados).length)throw new Error('Nenhum técnico ativo com matrícula, nome e Centro de Custo autorizado em Pessoas. Confira os cadastros antes de importar.');
+    avisos.push(...autorizacao.avisos);
+    // A transação verifica as fichas usadas na autorização. Dados de férias legados permanecem preservados.
+    fontesRigorosas=pessoas.filter(p=>Object.values(autorizacao.autorizados).includes(p.matricula)).map(p=>{const {id,...d}=p;return {path:'pessoas/'+id,assinatura:assinaturaRegistroImportacao(d)};});
+    for(const f of ferias.filter(f=>Object.values(autorizacao.autorizados).includes(String(f.matricula||'').trim().toUpperCase())&&!pessoas.some(p=>p.matricula===f.matricula))){const {id,...d}=f;fontesRigorosas.push({path:'ferias/'+id,assinatura:assinaturaRegistroImportacao(d)});}
+    revisoes=revisoesDocs.flatMap(d=>d.itens||[]);
+    historicoImportacoes=historico;
+  }
   const grupos = new Map();
+  const recebidosRigorosos=[];
   for (const l of lidos) {
     if (!["usadas","novas","rmdf"].includes(l.tipo) || !Object.hasOwn(UFS,l.regiao) || regiaoDesativada(l.regiao)) throw new Error("Tipo ou Centro de Custo inválidos na importação.");
     const chave = `${l.tipo}:${l.regiao}`;
     if (grupos.has(chave)) throw new Error(`Há mais de uma planilha de ${l.tipo} do Centro de Custo ${l.regiao}. Remova a duplicada; nenhum saldo foi atualizado.`);
+    if(rigorosa){
+      if(recebidosRigorosos.some(x=>x.chave===chave))throw new Error('Há mais de um relatório de '+chave+' no lote.');
+      const atual=indiceBase.arquivos?.[chave],r=await analisarRelatorioRigoroso(l,autorizacao);
+      if(atual?.dataRelatorio&&dataRelatorio<atual.dataRelatorio)throw new Error('A data do relatório '+l.nome+' é anterior à última foto aceita.');
+      const antigo=historicoImportacoes.some(h=>!h.desfeito&&(h.arquivos||[]).some(x=>x.tipo===l.tipo&&x.regiao===l.regiao&&((x.hashRigoroso&&x.hashRigoroso===r.hashRigoroso&&r.hashRigoroso!==atual?.hashRigoroso)||(x.hash&&x.hash===l.hash&&l.hash!==atual?.hash))));
+      if(antigo||indiceBase.anterior?.[chave]?.hash===l.hash&&atual?.hash!==l.hash)throw new Error('Relatório já substituído detectado: '+l.nome+'. Exporte uma nova foto atual do sistema. Nenhum saldo foi alterado.');
+      recebidosRigorosos.push({chave,rel:r});
+      bloqueados[chave]=r.bloqueado;
+      if(!r.bloqueado)grupos.set(chave,r);
+      continue;
+    }
     grupos.set(chave, l);
   }
 
   const anterioresReenviadas=[...grupos.entries()].filter(([chave,l])=>l.hash&&indiceBase.arquivos?.[chave]?.hash&&indiceBase.anterior?.[chave]?.hash===l.hash&&indiceBase.arquivos[chave].hash!==l.hash).map(([chave,l])=>({chave,nome:l.nome}));
-  if(anterioresReenviadas.length&&!(await opcoes.confirmarAnterior?.(anterioresReenviadas)))throw new Error('O arquivo coincide com uma versão anterior do estoque. Confirme que o relatório é atual antes de substituir os saldos.');
+  if(!rigorosa&&anterioresReenviadas.length&&!(await opcoes.confirmarAnterior?.(anterioresReenviadas)))throw new Error('O arquivo coincide com uma versão anterior do estoque. Confirme que o relatório é atual antes de substituir os saldos.');
   // técnicos novos e descrições de material
-  const novosTecs = {};
+  const novosTecs = rigorosa?{...autorizacao.novos}:{};
   const novosMats = {};
   for (const l of grupos.values()) {
     for (const it of l.itens) {
-      const tid = idSeguro(it.tecChave);
+      const tid = rigorosa?it.tid:idSeguro(it.tecChave);
+      if(rigorosa){if(it.desc&&E.catalogo[it.mat]!==it.desc)novosMats[it.mat]=it.desc;continue;}
       if (!E.cadastro[tid] && !novosTecs[tid]) {
         novosTecs[tid] = {
           chave: it.tecChave, nome: it.tecNome, apelido: "", regiao: l.regiao,
@@ -223,7 +264,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
 
   // Nomes normalizados não podem colidir com outro identificador já cadastrado.
   const identidades = new Map();
-  for (const l of grupos.values()) for (const it of l.itens) {
+  if(!rigorosa)for (const l of grupos.values()) for (const it of l.itens) {
     const tid=idSeguro(it.tecChave), anterior=identidades.get(tid) || E.cadastro[tid]?.chave;
     if (anterior && anterior!==it.tecChave) throw new Error('Dois técnicos geraram o mesmo identificador. Corrija os nomes na origem antes de importar.');
     identidades.set(tid,it.tecChave);
@@ -232,22 +273,28 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   const resultados = [];
   const devolvidas = [];
   const movimentos = [];
-  const fotos = new Map();
+  const fotos = new Map(),conferencias=[],reentradas=[];
   // Falhar com segurança se não for possível consultar perdas registradas antes da conciliação.
   const extravios = typeof referenciaExtravio === 'function' ? await Armazem.consultar('extravios',{servidor:true}) : [];
   for (const [chave, l] of grupos) {
-    const r = compararFoto(l, hoje, agoraS, lote, fotoBase, extravios);
+    const r = rigorosa?await compararFotoRigorosa(l,hoje,agoraS,lote,fotoBase,autorizacao,revisoes,extravios):compararFoto(l, hoje, agoraS, lote, fotoBase, extravios);
+    if(rigorosa){conferencias.push(...r.conferencias);reentradas.push(...r.reentradas);}
     fotos.set(chave, r);
-    resultados.push({ nome: l.nome, regiao: l.regiao, tipo: l.tipo, linhas: l.linhasLidas, avisos: l.avisos, ...r.resumo });
+    resultados.push({ nome: l.nome, regiao: l.regiao, tipo: l.tipo, linhas: l.linhasLidas, avisos: l.avisos||[], ...(rigorosa?{hash:l.hash||'',hashRigoroso:l.hashRigoroso,dataRelatorio,ignoradasDetalhes:l.ignoradosRigorosos.slice(0,40)}:{}), ...r.resumo });
   }
-  reconciliarRmdfNoLote(fotos, fotoBase);
+  if(!rigorosa)reconciliarRmdfNoLote(fotos, fotoBase);
+  else {
+    for(const {rel:l} of recebidosRigorosos.filter(x=>x.rel.bloqueado))resultados.push({nome:l.nome,regiao:l.regiao,tipo:l.tipo,linhas:l.linhasLidas,hash:l.hash||'',hashRigoroso:l.hashRigoroso,dataRelatorio,bloqueado:true,qtd:0,ignoradas:l.ignoradosRigorosos.length,qtdIgnorada:somar(l.ignoradosRigorosos,i=>i.qtd),ignoradasDetalhes:l.ignoradosRigorosos.slice(0,40),avisos:['Nenhum saldo válido: o relatório anterior foi preservado e este grupo foi suspenso das cobranças.']});
+    if(!(await opcoes.confirmarIntegridade?.({resultados,conferencias:conferencias.length,dataRelatorio,avisos,reentradas})))throw new Error('Importação não confirmada. Nenhum saldo foi alterado.');
+    if(reentradas.length&&!(await opcoes.confirmarReentrada?.(reentradas)))throw new Error('Referências anteriormente retiradas reapareceram. Confira os documentos de entrada antes de importar.');
+  }
   for(const r of fotos.values()){devolvidas.push(...r.devolvidas);movimentos.push(...r.movimentos);}
-  const cadastroAntes=Object.fromEntries(Object.keys(novosTecs).map(tid=>[tid,structuredClone(E.cadastro[tid]||null)]));
+  const cadastroAntes=Object.fromEntries(Object.keys(novosTecs).map(tid=>[tid,structuredClone(cadastroBase[tid]||null)]));
   const cadastroImportado=Object.fromEntries(Object.entries(novosTecs).map(([tid,c])=>[tid,{...cadastroAntes[tid],...c}]));
   const catalogoAntes=Object.fromEntries(Object.keys(novosMats).map(mat=>[mat,E.catalogo[mat]??null]));
 
   // ---------------------------------------------------------- gravação
-  if (Object.keys(novosTecs).length) {
+  if (Object.keys(novosTecs).length && (!rigorosa||Acesso.modo!=='firebase')) {
     aoProgresso("Cadastrando técnicos novos…");
     await Armazem.mesclar("cadastro/tecnicos", { t: novosTecs }, E.existe.cadastro);
     E.existe.cadastro = true;
@@ -274,7 +321,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
     const anterior = (indiceBase.anterior || {})[chave] || null;
     entradasIndice[chave] = {
       gen, partes: partes.length, itens: codificadas.length, qtd: r.resumo.qtd, linhas: l.linhasLidas,
-      em: agoraS, arquivo: l.nome, hash: l.hash, lote,
+      em: agoraS, arquivo: l.nome, hash: l.hash||'', lote, ...(rigorosa?{hashRigoroso:l.hashRigoroso,dataRelatorio}:{}),
     };
     anteriores[chave] = atual;
     // a geração anterior à anterior não é mais necessária (o desfazer volta só um passo)
@@ -285,7 +332,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
 
   aoProgresso("Atualizando o índice…");
   const versao = (indiceBase.versao || 0) + 1;
-  const registro = { extraviosObservados:[...fotos.values()].flatMap(r=>r.saidasPerdidas||[]), em: agoraS, por: E.usuario.id || '', arquivos: resultados, avisos, chaves: [...fotos.keys()], devolvidas: somar(devolvidas,d=>d[5]), desfeito: false,
+  const registro = { ...(rigorosa?{integridade:1,dataRelatorio,conferencias:conferencias.length,reentradasConfirmadas:reentradas.slice(0,100)}:{}), extraviosObservados:[...fotos.values()].flatMap(r=>r.saidasPerdidas||[]), em: agoraS, por: E.usuario.id || '', arquivos: resultados, avisos, chaves: [...fotos.keys()], devolvidas: somar(devolvidas,d=>d[5]), desfeito: false,
     cadastroAntes,cadastroImportado,catalogoAntes,catalogoImportado:{...novosMats} };
   aoProgresso('Preparando os saldos individuais dos técnicos…');
   const fotoPortal = {usadas:[...fotoBase.usadas],novas:[...fotoBase.novas],rmdf:[...fotoBase.rmdf]};
@@ -293,23 +340,25 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
     const [tipo,regiao]=chave.split(':');
     fotoPortal[tipo]=[...fotoPortal[tipo].filter(x=>x.regiao!==regiao),...r.linhas];
   }
-  const cadastroPortal=structuredClone(E.cadastro);
+  const cadastroPortal=structuredClone(cadastroBase);
   for(const [tid,c] of Object.entries(novosTecs))cadastroPortal[tid]={...cadastroPortal[tid],...c};
+  const controleRigoroso=rigorosa?{integridade:1,autorizados:autorizacao.autorizados,gruposBloqueados:bloqueados}:{};
+  if(rigorosa)for(const tipo of ['usadas','novas','rmdf'])fotoPortal[tipo]=fotoPortal[tipo].filter(i=>filtroPecaRigorosa(i,tipo,controleRigoroso));
   const portal=await prepararSaldosTecnicos(fotoPortal.usadas,fotoPortal.novas,cadastroPortal,{...E.catalogo,...novosMats},versao,fotoPortal.rmdf);
-  const reversivel=Object.fromEntries([...fotos.keys()].map(c=>[c,true]));
-  const arquivo = await confirmarImportacaoNoBanco({ indice: { arquivos: entradasIndice, anterior: anteriores, reversivel, versao, atualizadoEm: agoraS, origemSessao: Acesso.sessao }, registro, lote, devolvidas, movimentos, hoje, portal });
+  const reversivel=Object.fromEntries([...fotos.keys()].map(c=>[c,!rigorosa]));
+  const arquivo = await confirmarImportacaoNoBanco({ indice: { arquivos: entradasIndice, anterior: anteriores, reversivel, versao, atualizadoEm: agoraS, origemSessao: Acesso.sessao,...controleRigoroso }, registro, lote, devolvidas, movimentos, hoje, portal,conferencias, cadastroRigoroso:rigorosa&&Acesso.modo==='firebase'?{assinatura:assinaturaRegistroImportacao(cadastroBase),dados:cadastroPortal}:null,fontesRigorosas });
   E.existe.indice = true;
 
   // a partir daqui a nova foto é a oficial: atualiza a memória
   if ((E.indice.versao || 0) > versao) { await carregarFotos(E.indice); await carregarHistoricos(); mudou(); return { lote, resultados, avisos, devolvidas: registro.devolvidas }; }
   E.indice = {
-    ...E.indice, versao, atualizadoEm: agoraS,
+    ...E.indice, versao, atualizadoEm: agoraS,...controleRigoroso,
     arquivos: { ...(E.indice.arquivos || {}), ...entradasIndice },
     anterior: { ...(E.indice.anterior || {}), ...anteriores },
     reversivel: {...E.indice.reversivel,...reversivel},
   };
   E.catalogo = { ...E.catalogo, ...novosMats };
-  const cadastro = { ...E.cadastro };
+  const cadastro = { ...cadastroBase };
   for (const [tid, c] of Object.entries(novosTecs)) cadastro[tid] = { ...(cadastro[tid] || {}), ...c };
   E.cadastro = cadastro;
   for (const [chave, r] of fotos) {
@@ -326,7 +375,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   await gravarHistoricoDoDia();
   try { await Armazem.gravar("resumo/atual", montarResumo()); } catch (e) { console.warn("resumo", e); }
   mudou();
-  return { lote, resultados, avisos, devolvidas: registro.devolvidas };
+  return { lote, resultados, avisos, devolvidas: registro.devolvidas,conferencias:conferencias.length };
 }
 
 /** Volta a foto anterior das planilhas de uma importação (só a mais recente). */

@@ -11,7 +11,7 @@ function chaveSaldoTecnico(tid, regiao) {
 }
 function opcoesVinculoTecnico() {
   const opcoes=new Map();
-  const incluir=(tid,regiao)=>{if(E.cadastro[tid] && !tecnicoExcluido(tid) && /^[A-Z0-9_.-]{1,120}$/.test(tid) && ['PR','SC','RS'].includes(regiao)) {
+  const incluir=(tid,regiao)=>{if(E.cadastro[tid] && (E.indice?.integridade!==1||Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,regiao))) && !tecnicoExcluido(tid) && /^[A-Z0-9_.-]{1,120}$/.test(tid) && ['PR','SC','RS'].includes(regiao)) {
     const id=chaveSaldoTecnico(tid,regiao);opcoes.set(id,{id,tid,regiao,nome:E.cadastro[tid].nome});
   }};
   for(const [tid,t] of Object.entries(E.cadastro))incluir(tid,t.regiao);
@@ -26,7 +26,7 @@ function montarSaldosTecnicos(usadas, novas, cadastro, catalogo, rmdf = []) {
     const id = chaveSaldoTecnico(linha.tid, linha.regiao);
     if (!saldos.has(id)) saldos.set(id, { nome: cadastro[linha.tid]?.nome || linha.tid, tid: linha.tid, regiao: linha.regiao, pecas: new Map() });
     // Codificação reversível e sem colisões para novas; usadas conservam a chave oficial.
-    const peca = tipo !== 'novas' ? `${tipo === 'rmdf' ? 'r' : 'u'}-${linha.k}` : `n-${Array.from(new TextEncoder().encode(JSON.stringify([linha.mat, linha.tipoEnvio || '']))).map(b=>b.toString(16).padStart(2,'0')).join('')}`;
+    const peca = linha.ref ? `${tipo==='novas'?'n':tipo==='rmdf'?'r':'u'}-${linha.k}` : tipo !== 'novas' ? `${tipo === 'rmdf' ? 'r' : 'u'}-${linha.k}` : `n-${Array.from(new TextEncoder().encode(JSON.stringify([linha.mat, linha.tipoEnvio || '']))).map(b=>b.toString(16).padStart(2,'0')).join('')}`;
     if (peca.length > 1400) throw new Error('Código de material muito longo para publicar no portal.');
     const s = saldos.get(id);
     if (s.pecas.has(peca)) throw new Error('Estoque ambíguo: duas linhas com a mesma identificação. Corrija a origem antes de publicar.');

@@ -178,6 +178,7 @@ async function lerRelatorio(arquivo, opcoes = {}) {
   };
   if (!("qtd" in mapa)) throw new ErroLeitura("A planilha precisa da coluna Qtd ou Quantidade. Nenhum saldo foi atualizado.");
   const itens = [];
+  const rigorosa=opcoes.rigorosa===true||(typeof Acesso!=='undefined'&&Acesso.modo==='firebase');
   let lidas = 0, ignoradas = 0, datasRuins = 0;
   for (let r = iCab + 1; r < linhas.length; r++) {
     const linha = linhas[r];
@@ -187,6 +188,12 @@ async function lerRelatorio(arquivo, opcoes = {}) {
     const mat = codigoMaterial(val(linha, "mat"));
     const brutoQtd=val(linha,"qtd");
     const qtd = brutoQtd ? Number(brutoQtd.replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.')) : NaN;
+    if(rigorosa){
+      const brutoFT=val(linha,'dataFT'),dataFT=tipo==='novas'?'':parseDataTexto(brutoFT);
+      itens.push({tecNome,tecChave:chaveTexto(tecNome),linhaOrigem:r+1,nf:val(linha,'nf'),remessa:val(linha,'remessa'),matSol:codigoMaterial(val(linha,'matSol')),mat,desc:val(linha,'desc')||val(linha,'descSol'),chamado:val(linha,'chamado'),qtd,dataFT:dataFT||'',tipoEnvio:tipo==='novas'?(val(linha,'tipoEnvio')||'SEM TIPO').toUpperCase():'',
+        ...(!mat||!Number.isSafeInteger(qtd)||qtd<0?{problemaLeitura:'Material ou quantidade inválida'}:{})});
+      continue;
+    }
     if(tipo!=='rmdf'&&tecNome&&mat&&(!Number.isSafeInteger(qtd)||qtd<0))throw new ErroLeitura(`Quantidade inválida na linha ${r+1}. Informe quantidade inteira (zero para saldo zerado). Nenhum saldo foi atualizado.`);
     if(mat&&qtd>0&&(!tecNome||/^(sem nome|nao informado|n\/a|null|undefined|-+)$/.test(normBusca(tecNome))))throw new ErroLeitura(`A linha ${r+1} tem uma peça sem nome de técnico válido. Corrija a planilha antes de importar. Nenhum saldo foi atualizado.`);
     if(tipo==='rmdf'&&(!tecNome||!mat||!Number.isSafeInteger(qtd)||qtd<=0))throw new ErroLeitura(`Revise técnico, material e quantidade inteira positiva na linha ${r+1} do RMDF. Nenhum saldo foi atualizado.`);

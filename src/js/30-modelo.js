@@ -76,13 +76,13 @@ function mudou() { aplicarEscopoOperacao(); E.rev++; for (const f of aoMudar) f(
 const caminhoParte = (tipo, regiao, gen, parte) => `dados/${tipo === "usadas" ? "u" : tipo === "rmdf" ? "r" : "n"}-${regiao}-${gen}-${parte}`;
 
 function decodificarUsada(l, regiao) {
-  return { k: l[0], tid: l[1], regiao, nf: l[2], remessa: l[3], mat: l[4], chamado: l[5], dataFT: l[6] || null, qtd: l[7], desde: l[8], matSol: l[9] || "", qtdUso: l[10] || l[7], ...(l[11]?{episodio:l[11]}:{}), ...(l[12]?{perdaBaixada:l[12]}:{}) };
+  return { k: l[0], tid: l[1], regiao, nf: l[2], remessa: l[3], mat: l[4], chamado: l[5], dataFT: l[6] || null, qtd: l[7], desde: l[8], matSol: l[9] || "", qtdUso: l[10] || l[7], ...(l[11]?{episodio:l[11]}:{}), ...(l[12]?{perdaBaixada:l[12]}:{}), ...(l[13]||{}) };
 }
-const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0];
+const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0, ...(u.ref?[{ref:u.ref,idRef:u.idRef,matricula:u.matricula,...(u.bloqueioCobranca?{bloqueioCobranca:u.bloqueioCobranca}:{})}]:[])];
 function decodificarNova(l, regiao) {
-  return { tid: l[0], regiao, mat: l[1], tipoEnvio: l[2], qtd: l[3], linhas: l[4], desde: l[5], ...(l[6]?{episodio:l[6]}:{}) };
+  return { tid: l[0], regiao, mat: l[1], tipoEnvio: l[2], qtd: l[3], linhas: l[4], desde: l[5], ...(l[6]?{episodio:l[6]}:{}), ...(l[7]||{}) };
 }
-const codificarNova = (n) => [n.tid, n.mat, n.tipoEnvio, n.qtd, n.linhas, n.desde, n.episodio || ""];
+const codificarNova = (n) => [n.tid, n.mat, n.tipoEnvio, n.qtd, n.linhas, n.desde, n.episodio || "", ...(n.ref?[{k:n.k,ref:n.ref,idRef:n.idRef,matricula:n.matricula,nf:n.nf||"",remessa:n.remessa||"",chamado:n.chamado||"",...(n.bloqueioCobranca?{bloqueioCobranca:n.bloqueioCobranca}:{})}]:[])];
 
 /** Lê as partes de um arquivo do índice e devolve as linhas decodificadas. */
 async function lerArquivoDoIndice(chave, ent, servidor = false) {
@@ -339,7 +339,7 @@ function derivar() {
   for (const [tipo, origem] of [['usadas', E.usadas], ['rmdf', E.rmdf]]) for (const linha of origem) {
     const u = tipo === 'rmdf' ? {...linha, k: chavePecaRmdf(linha.k)} : linha;
     const an = (E.acomp[u.tid] && E.acomp[u.tid].itens && E.acomp[u.tid].itens[u.k]) || {};
-    const base = (u.dataFT || u.desde || hoje).slice(0, 10);
+    const base = ((tipo==='rmdf'&&u.ref?u.desde:u.dataFT||u.desde) || hoje).slice(0, 10);
     const dias = Math.max(0, diffDias(base, hoje));
     const agenda = previsaoDaPeca({...u,tipo}), previsao = agenda.previsao;
     const t = tec(u.tid, u.regiao);
@@ -367,7 +367,7 @@ function derivar() {
     t.novasLinhas.push({ ...n, prazo: t.prazoNovas, desc: E.catalogo[n.mat] || "", conta: !ignorados.has(n.tipoEnvio), contagemDesde: inicioContagemNova(n.desde, hoje), dias: diasComPecaNova(n.desde, hoje) });
   }
   // Todos os cadastros continuam disponíveis, inclusive sem peças e com tipo legado.
-  for (const [tid, c] of Object.entries(E.cadastro)) if (!tecs.has(tid)) tec(tid, c.regiao);
+  for (const [tid, c] of Object.entries(E.cadastro)) if (!tecs.has(tid) && (E.indice.integridade!==1 || Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,c.regiao)))) tec(tid, c.regiao);
 
   // ---- histórico de devoluções (90 dias)
   const corte90 = somaDias(hoje, -90);

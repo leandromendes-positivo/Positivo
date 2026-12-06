@@ -34,3 +34,18 @@ const arq=(q)=>({name:'PR Usadas.csv',arrayBuffer:async()=>Uint8Array.from(Buffe
 assert.equal((await ctx.lerRelatorio(arq('0'))).itens.length,0);
 for(const q of ['','ABC','1,5','-1'])await assert.rejects(()=>ctx.lerRelatorio(arq(q)),/Quantidade inválida/);
 console.log('Reconciliação/extravios: parcial, saída total, reingresso, isolamento, valores, zero e quantidades inválidas passaram.');
+ctx.window.__CP_AGORA='2026-12-06T12:00:00';
+const ativo={ativo:true,dataComunicacao:'2026-12-01',observacao:''};
+ctx.validarEncerramentoExtravio(ativo,null);
+assert.throws(()=>ctx.validarEncerramentoExtravio({...ativo,dataComunicacao:''},null),/comunicou/);
+assert.throws(()=>ctx.validarEncerramentoExtravio({...ativo,dataComunicacao:'2026-12-07'},null),/data válida/);
+for(const tipoRetorno of ['novas','usadas','rmdf']){
+ const d={...ativo,ativo:false,encerramento:'encontrada',tipoRetorno,dataEncontrada:'2026-12-06',observacao:'Localizada pelo técnico'};
+ ctx.validarEncerramentoExtravio(d,ativo);
+ assert.equal(ctx.extravioEncontrado(d),true);
+ assert.throws(()=>ctx.validarEncerramentoExtravio({...d,dataEncontrada:'2026-11-30'},ativo),/data em que a peça foi encontrada/);
+ assert.throws(()=>ctx.validarEncerramentoExtravio({...d,tipoRetorno:'outro'},ativo),/condição/);
+}
+ctx.validarEncerramentoExtravio({...ativo,ativo:false,encerramento:'cancelado',observacao:'Marcação indevida'},ativo);
+assert.equal(ctx.extravioEncontrado({ativo:false}),false);
+console.log('Recuperações: datas, classificação nova/usada/RMDF, encerramento indevido e compatibilidade legada passaram.');

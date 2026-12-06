@@ -50,6 +50,13 @@ try {
  const revisaoPerda={...perda,desconto:'sim',versao:2,evento:e2,em:stamp()};
  const loteRevisao=dono.batch();loteRevisao.set(dono.doc('extravios/'+perdaId),revisaoPerda);loteRevisao.set(dono.doc('historico_extravios/'+e2),revisaoPerda);await assertSucceeds(loteRevisao.commit());
  await assertSucceeds(dono.doc('historico_extravios/'+e1).get());await assertFails(operador.doc('historico_extravios/'+e1).get());
+ const e3='00000000-0000-4000-8000-000000000003';
+ const achada={...revisaoPerda,ativo:false,dataComunicacao:'2026-12-01',encerramento:'encontrada',tipoRetorno:'rmdf',dataEncontrada:'2026-12-06',observacao:'Encontrada',versao:3,evento:e3,em:stamp()};
+ const salvarRecuperacao=(d)=>{const b=dono.batch();b.set(dono.doc('extravios/'+perdaId),d);b.set(dono.doc('historico_extravios/'+d.evento),d);return b.commit();};
+ await assertFails(salvarRecuperacao({...achada,tipoRetorno:'outro'}));await assertFails(salvarRecuperacao({...achada,dataEncontrada:''}));await assertFails(salvarRecuperacao({...achada,ativo:true}));
+ await assertSucceeds(salvarRecuperacao(achada));const pRecuperada=(await dono.doc('extravios/'+perdaId).get()).data();assert.equal(pRecuperada.tipoRetorno,'rmdf');assert.equal(pRecuperada.desconto,'sim');assert.equal(pRecuperada.valorCentavos,5680);
+ await assertFails(operador.doc('historico_extravios/'+e3).get());await assertSucceeds(dono.doc('historico_extravios/'+e3).get());
+
 
  // E-mail/telefone do técnico são contatos operacionais, sem vínculo com usuários.
  await assertSucceeds(dono.doc('cadastro/tecnicos').set({t:{tecnico1:{nome:'Técnico fictício',email:'tecnico@empresa.com',telefone:'41999999999'}}}));

@@ -117,7 +117,8 @@ function renderizar(forcar = false) {
   const p = PAGINAS[UI.pagina];
   UI.posRender = null;
   conteudo.dataset.pagina = UI.pagina;
-  conteudo.innerHTML = (perfilTecnico() || UI.pagina === 'respostas-tecnicos' ? '' : cabecalhoSecao(UI.pagina, derivar())) + p.render();
+  const recuperacoes = ['novas','usadas','rmdf','estoque','inventario'].includes(UI.pagina) && typeof painelRecuperacoesExtravio==='function' ? painelRecuperacoesExtravio(UI.pagina==='estoque'?'novas':UI.pagina==='inventario'?'':UI.pagina) : '';
+  conteudo.innerHTML = (perfilTecnico() || UI.pagina === 'respostas-tecnicos' ? '' : cabecalhoSecao(UI.pagina, derivar())) + recuperacoes + p.render();
   Calendarios.preparar(conteudo);
   Pesquisas.preparar(conteudo);
   if (!podeAdministrar()) {
@@ -233,6 +234,8 @@ const ACOES = {
   "consulta-exportar": () => exportarConsulta(),
   "consulta-classificar": (el) => modalClassificarSaida(el.dataset.k),
   "extravio-editar": el=>editarExtravio(el.dataset.id),
+  "extravio-encontrado": el=>editarExtravio(el.dataset.id,true),
+  "extravio-recuperadas": el=>{Object.assign(UIextravio,{situacao:'encontradas',tipoRetorno:el.dataset.tipo||'',busca:'',regiao:'',desconto:'',pagina:1});irPara('extravios');},
   "extravio-exportar": ()=>exportarExtravios(),
   "extravio-recarregar": async()=>{await carregarExtravios();mudou();renderizar(true);},
   "painel-usadas": (el) => {

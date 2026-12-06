@@ -33,13 +33,24 @@ try{
  await fichaEquip.locator('[data-acao="editar-equipamentos-tecnico"]').click();
  assert.equal(await admin.locator('[data-tec-aba="equipamentos"]').getAttribute('aria-selected'),'true');
  const equipamento=admin.locator('[data-equip-form]');await equipamento.waitFor();
- const dadosEquip={notebook_modelo:'Notebook teste',notebook_armazenamento:'SSD 512 GB',notebook_ti:'0012912',notebook_hostname:'PC-TESTE',celular_modelo:'Celular teste',celular_serial:'000123XYZ'};
- for(const [k,v] of Object.entries(dadosEquip))await equipamento.locator('[name="'+k+'"]').fill(v);
+ const dadosEquip={notebook_modelo:'Notebook teste',notebook_armazenamento:'512 GB',notebook_ti:'0012912',notebook_hostname:'PC-TESTE',celular_modelo:'Celular teste',celular_serial:'000123XYZ'};
+ for(const [k,v] of Object.entries(dadosEquip)){
+  const campo=equipamento.locator('[name="'+k+'"]');
+  if(k==='notebook_armazenamento')await campo.selectOption(v);else await campo.fill(v);
+ }
+ assert.deepEqual(await equipamento.locator('select[name="notebook_armazenamento"] option').evaluateAll(xs=>xs.map(x=>x.value)),['','32 GB','60 GB','64 GB','120 GB','128 GB','240 GB','250 GB','256 GB','480 GB','500 GB','512 GB','960 GB','1 TB','2 TB','4 TB','8 TB']);
  await admin.locator('[data-equip-salvar]').click();await equipamento.waitFor({state:'detached'});
  assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).notebook.ti),'0012912');
  await fichaEquip.getByText('0012912',{exact:true}).waitFor();
  await fichaEquip.getByText('000123XYZ',{exact:true}).waitFor();
- assert.match(await fichaEquip.innerText(),/SSD 512 GB/);
+ assert.match(await fichaEquip.innerText(),/512 GB/);
+ await admin.evaluate(()=>{window.__equipCopias=[];Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async v=>{window.__equipCopias.push(v);}});});
+ await fichaEquip.locator('[data-equip-copiar="notebook"][data-equip-campo="ti"]').click();
+ await fichaEquip.locator('[data-equip-copiar="notebook"][data-equip-campo=""]').click();
+ await fichaEquip.locator('[data-equip-copiar="celular"][data-equip-campo=""]').click();
+ await fichaEquip.locator('[data-equip-copiar=""][data-equip-campo=""]').click();
+ const copias=await admin.evaluate(()=>window.__equipCopias);
+ assert.equal(copias[0],'0012912');assert.match(copias[1],/Capacidade de armazenamento: 512 GB/);assert.doesNotMatch(copias[1],/CELULAR CORPORATIVO/);assert.match(copias[2],/000123XYZ/);assert.match(copias[3],/NOTEBOOK CORPORATIVO/);assert.match(copias[3],/CELULAR CORPORATIVO/);
 
  await admin.evaluate(()=>irPara('usuarios'));
  await admin.locator('[data-acao="novo-acesso-tecnico"]').click();await admin.locator('.modal [name="email"]').fill('ana@empresa.com');await admin.locator('.modal [name="gerarSenha"]').uncheck();await admin.locator('.modal [name="tecnicoId"]').selectOption('PR--ANA_PORTAL');await admin.locator('.modal [data-salvar]').click();

@@ -852,3 +852,14 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .ficha-equipamentos-grade dt{font-size:11px;color:var(--muted);margin-bottom:4px}.ficha-equipamentos-grade dd{font-size:13px;font-weight:600;margin:0;overflow-wrap:anywhere}
 .ficha-equipamentos-nota{margin:12px 0 0}
 @media(max-width:700px){.ficha-equipamentos{padding:12px}.ficha-equipamentos>header{align-items:flex-start;flex-direction:column}.ficha-equipamentos-grade{grid-template-columns:1fr}}
+
+/* Matchcode: controles de cópia discretos, próximos aos dados. */
+.ficha-equipamentos-matchcode{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+.ficha-equipamentos-matchcode small{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+.ficha-equipamentos-grupo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.ficha-equipamentos-grupo h4{margin:0}
+.ficha-equipamentos-valor{display:flex;align-items:center;gap:4px}
+.ficha-equipamentos-valor span{flex:1;min-width:0;overflow-wrap:anywhere}
+.equip-copiar-campo{flex-shrink:0;width:30px;height:30px;min-height:30px;padding:4px}
+.equip-copiar-campo:disabled{opacity:.35}
+@media(max-width:700px){.ficha-equipamentos-matchcode{flex-direction:column;align-items:stretch}.ficha-equipamentos-grade dl{grid-template-columns:1fr}}

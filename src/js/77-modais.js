@@ -244,7 +244,7 @@ function modalTecnico(tid, focarPrazos = false) {
     titulo: "Cadastro do técnico",
     administrativo: true,
     subtitulo: `No relatório: ${nomeRelatorio}`,
-    corpo: `<form class="form" id="tec-form">
+    corpo: `<div class="cadastro-tecnico-abas" role="tablist" aria-label="Cadastro do técnico"><button type="button" role="tab" id="tec-tab-geral" aria-selected="true" aria-controls="tec-painel-geral" data-tec-aba="geral">Dados cadastrais</button><button type="button" role="tab" id="tec-tab-equip" aria-selected="false" aria-controls="tec-painel-equip" data-tec-aba="equipamentos" tabindex="-1">Equipamentos</button></div><div class="cadastro-tecnico-painel" id="tec-painel-geral" role="tabpanel" aria-labelledby="tec-tab-geral" data-tec-painel="geral"><form class="form" id="tec-form">
       <label class="campo"><span>Nome para exibir</span><input type="text" name="apelido" maxlength="80" placeholder="${esc(nomeBonito(nomeRelatorio))}"><small>Deixe em branco para usar o nome do relatório. Útil para códigos numéricos.</small></label>
       <div class="campos-2">
         <label class="campo"><span>Limite próprio de peças novas</span><input type="number" name="meta" min="0" max="10000" placeholder="Padrão: ${esc(E.config.meta)}"><small>Em branco = limite padrão. 0 = sem limite. Estoque menor não exige reposição.</small></label>
@@ -270,9 +270,10 @@ function modalTecnico(tid, focarPrazos = false) {
         <p class="nota">Esta ação administrativa é independente da edição de dados. ${tecnicoExcluido(tid)?'Reativar o cadastro não libera automaticamente o login vinculado.':'Excluir da relação desativa os acessos técnicos vinculados, mas preserva as peças e o histórico.'}</p>
         ${botaoRelacaoTecnico({tid,nome:t?.nome||nomeBonito(nomeRelatorio)},false)}
       </div>
-    </details>`,
-    rodape: `<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-salvar>Salvar</button>`,
+    </details></div>${formularioEquipamentosTecnico()}`,
+    rodape: `<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-salvar>Salvar</button><button class="btn prim" data-equip-salvar hidden disabled>Salvar equipamentos</button>`,
   });
+  prepararEquipamentosTecnico(m,tid);
   const acaoSituacao=m.el.querySelector('.tecnico-situacao-admin .tecnico-relacao-acao');
   acaoSituacao?.addEventListener('click',async e=>{
     e.preventDefault();e.stopPropagation();

@@ -22,6 +22,12 @@ async function salvarNomeConta(valor) {
   return nome;
 }
 function podeAdministrar() { return Acesso.modo !== 'firebase' || (Acesso.perfil?.ativo === true && Acesso.perfil.perfil === 'administrador'); }
+function podeAdministrarPrincipal() {
+  return Acesso.modo === 'firebase' && podeAdministrar() && Acesso.perfil?.principal === true;
+}
+function exigirAdministradorPrincipal() {
+  if (!podeAdministrarPrincipal()) throw Object.assign(new Error('A exclusão de usuários é exclusiva do administrador principal.'), { code:'sem_permissao' });
+}
 function exigirAdministrador() {
   if (!podeAdministrar()) throw Object.assign(new Error('Esta ação é exclusiva de administradores.'), { code: 'sem_permissao' });
 }
@@ -121,7 +127,7 @@ async function carregarAcompanhamento() {
   combinarAcompanhamento();
 }
 
-async function salvarUsuario(email, perfil, ativo, tecnicoId = '', nomeInformado = undefined) {
+async function salvarUsuario(email, perfil, ativo, tecnicoId = '', nomeInformado = undefined, esperado = undefined) {
   exigirAdministrador(); email = String(email || '').trim().toLowerCase();
   if (!emailValido(email) || !PERFIS[perfil] || typeof ativo !== 'boolean') throw new Error('Confira o e-mail e o perfil informado.');
   if (Acesso.modo !== 'firebase') throw new Error('O cadastro de acessos exige conexão com o Firebase.');
@@ -131,6 +137,7 @@ async function salvarUsuario(email, perfil, ativo, tecnicoId = '', nomeInformado
   const ref = Acesso.fs.doc(`usuarios/${email}`);
   await Acesso.fs.runTransaction(async tx => {
     const atual = await tx.get(ref);
+    if (esperado !== undefined && atual.exists !== esperado) throw new Error('O cadastro mudou ou foi excluído por outro administrador. Reabra a lista.');
     if (atual.data()?.principal) throw new Error('O acesso do administrador principal é protegido e não pode ser alterado pelo painel.');
     if (email === Acesso.usuario.email.toLowerCase()) throw new Error('Você não pode alterar suas próprias permissões. Para editar seu nome, use Minha conta.');
     const anteriorId = atual.data()?.tecnicoId;
@@ -160,6 +167,32 @@ async function salvarUsuario(email, perfil, ativo, tecnicoId = '', nomeInformado
     tx.set(ref, d);
   });
   // A tela informa separadamente o cadastro e o resultado da geração de senha.
+}
+
+// Remove somente a autorização de acesso, não o histórico nem a identidade do provedor.
+async function excluirUsuarioCadastro(email) {
+  exigirAdministradorPrincipal();
+  email=String(email||'').trim().toLowerCase();
+  if(!emailValido(email)||email===identidadeAtual().email)throw new Error('Não é possível excluir a própria conta.');
+  const uid=identidadeAtual().uid,ref=Acesso.fs.doc('usuarios/'+email);
+  await Acesso.fs.runTransaction(async tx=>{
+    const atual=await tx.get(ref);
+    if(!atual.exists)throw new Error('O cadastro já foi excluído. Atualize a lista.');
+    const d=atual.data();
+    if(d.principal)throw new Error('O administrador principal não pode ser excluído.');
+    const vinculo=d.tecnicoId?Acesso.fs.doc('vinculos_tecnicos/'+d.tecnicoId):null;
+    const v=vinculo?await tx.get(vinculo):null;
+    if(v?.exists&&v.data().email===email)tx.delete(vinculo);
+    tx.set(Acesso.fs.doc('auditoria_exclusao_usuarios/'+email),{
+      email,perfil:d.perfil,ativoAnterior:d.ativo,tecnicoId:d.tecnicoId||'',por:identidadeAtual(),em:carimboServidor()
+    });
+    tx.delete(ref);
+  });
+  if(podeAdministrarPrincipal()&&identidadeAtual().uid===uid){
+    E.usuarios=E.usuarios.filter(u=>u.email!==email);
+    if(typeof resultadosEnviosAcesso==='function')resultadosEnviosAcesso().delete(email);
+    mudou();
+  }
 }
 
 function bloquearSessao(mensagem = 'Seu acesso foi desativado. Procure o administrador.') {

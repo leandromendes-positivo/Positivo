@@ -827,3 +827,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .tecnico-situacao-admin-corpo{border-top:1px solid var(--line);padding:14px 0 16px}
 .tecnico-situacao-admin-corpo p{margin:0 0 10px}
 .tecnico-situacao-admin-corpo .tecnico-relacao-acao{margin-top:4px;min-height:38px}
+
+/* Abas do cadastro e patrimônio por técnico. */
+.cadastro-tecnico-abas{display:flex;gap:8px;border-bottom:1px solid var(--line);margin:0 0 20px;padding-bottom:8px}
+.cadastro-tecnico-abas button{border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);padding:10px 15px;cursor:pointer;font:inherit;font-weight:600}
+.cadastro-tecnico-abas button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.cadastro-tecnico-abas button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cadastro-tecnico-painel[hidden],.cadastro-tecnico-painel [hidden],[data-equip-salvar][hidden],[data-salvar][hidden]{display:none!important}
+.equipamentos-intro{margin-bottom:14px}.equipamentos-intro h3{margin:0 0 6px;font-size:16px}.equipamentos-intro p{margin:0;color:var(--muted);line-height:1.5}
+.equipamento-grupo{border:1px solid var(--line);border-radius:9px;margin:0 0 10px;padding:16px;background:var(--surface)}
+.equipamento-grupo legend{padding:0 7px;font-weight:650;font-size:15px}
+[data-equip-status]{font-size:12px;color:var(--muted);margin:0 0 16px}[data-equip-erro],[data-erro-exclusao-usuario]{color:var(--crit-ink);margin:0}
+.usuario-exclusao-admin .tecnico-relacao-acao{margin:8px 0 0}
+@media(max-width:600px){.cadastro-tecnico-abas button{flex:1;padding:9px 8px}.equipamento-grupo{padding:12px}.equipamento-grupo .campos-2{grid-template-columns:1fr}}

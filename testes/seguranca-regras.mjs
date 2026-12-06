@@ -29,6 +29,44 @@ try {
  }
  await assertSucceeds(operador.doc('dados/indice').get());
 
+ // Equipamentos privados e independentes dos dados de estoque.
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore();await db.doc('cadastro/tecnicos').set({t:{'T-EQUIP':{nome:'Técnico fictício',regiao:'PR'}}});
+  await db.doc('usuarios/excluir@empresa.com').set(usuario('excluir@empresa.com','tecnico'));
+  await db.doc('usuarios/excluir@empresa.com').update({tecnicoId:'PR--T-EQUIP'});
+  await db.doc('vinculos_tecnicos/PR--T-EQUIP').set({email:'excluir@empresa.com',tid:'T-EQUIP',regiao:'PR'});
+ });
+ const equip={tid:'T-EQUIP',notebook:{modelo:'Notebook teste',armazenamento:'SSD 256 GB',ti:'0012912',hostname:'TESTE-001'},celular:{modelo:'Celular teste',serial:'000001ABC'},versao:1,atualizadoEm:stamp(),atualizadoPor:por};
+ const equipamento=dono.doc('equipamentos_tecnicos/T-EQUIP');
+ await assertSucceeds(equipamento.set(equip));await assertSucceeds(equipamento.get());
+ await assertFails(operador.doc('equipamentos_tecnicos/T-EQUIP').get());await assertFails(operador.doc('equipamentos_tecnicos/T-EQUIP').set(equip));
+ await assertFails(conta('excluir','excluir@empresa.com').doc('equipamentos_tecnicos/T-EQUIP').get());
+ await assertFails(equipamento.set({...equip,notebook:{...equip.notebook,ti:123},versao:2}));
+ const equip2={...equip,notebook:{...equip.notebook,armazenamento:'512 GB'},versao:2,atualizadoEm:stamp(),atualizadoPor:{uid:'gestor',email:'gestor@empresa.com'}};
+ await assertSucceeds(administradorSecundario.doc('equipamentos_tecnicos/T-EQUIP').set(equip2));
+ await assertFails(equipamento.delete());assert.equal((await equipamento.get()).data().notebook.ti,'0012912');
+ // Exclusão do acesso: apenas o principal, com auditoria e liberação atômica do vínculo.
+ const emailExcluir='excluir@empresa.com';
+ const remover=(db,autor,{vinculo=true,auditoria=true,email=emailExcluir,perfil='tecnico',tecnicoId='PR--T-EQUIP'}={})=>{
+  const b=db.batch();
+  if(vinculo)b.delete(db.doc('vinculos_tecnicos/PR--T-EQUIP'));
+  if(auditoria)b.set(db.doc('auditoria_exclusao_usuarios/'+email),{email,perfil,ativoAnterior:true,tecnicoId,por:autor,em:stamp()});
+  b.delete(db.doc('usuarios/'+email));return b.commit();
+ };
+ await assertFails(remover(administradorSecundario,{uid:'gestor',email:'gestor@empresa.com'}));
+ await assertFails(remover(operador,{uid:'ana',email:'ana.silva@empresa.com'}));
+ await assertFails(remover(dono,por,{vinculo:false}));
+ await assertFails(remover(dono,por,{auditoria:false}));
+ await assertFails(remover(dono,por,{email:'dono@empresa.com',perfil:'administrador',tecnicoId:'',vinculo:false}));
+ await assertSucceeds(remover(dono,por));
+ assert.equal((await dono.doc('usuarios/'+emailExcluir).get()).exists,false);
+ assert.equal((await dono.doc('vinculos_tecnicos/PR--T-EQUIP').get()).exists,false);
+ assert.equal((await dono.doc('auditoria_exclusao_usuarios/'+emailExcluir).get()).data().email,emailExcluir);
+ await assertFails(administradorSecundario.doc('auditoria_exclusao_usuarios/'+emailExcluir).get());
+ await assertFails(conta('excluir',emailExcluir).doc('dados/indice').get());
+ assert.equal((await equipamento.get()).data().celular.serial,'000001ABC');
+
+
  const ficha={nome:'Pessoa fictícia',matricula:'123',regiao:'PR',area:'tecnico',localidade:'capital',ativo:true,nascimento:'1990-01-01',admissao:'2020-01-01',email:'',telefone:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:'',versao:1,atualizadoEm:stamp(),atualizadoPor:por};
  await assertSucceeds(dono.doc('pessoas/123').set(ficha));
  await assertSucceeds(dono.doc('pessoas/123').get());

@@ -1,0 +1,72 @@
+/* Equipamentos do técnico: documento independente das importações de estoque. */
+const CAMPOS_EQUIPAMENTOS={
+ notebook:[['modelo','Modelo do notebook',120,'Ex.: Positivo Motion'],['armazenamento','Capacidade de armazenamento',60,'Ex.: SSD 256 GB'],['ti','T.I. da máquina',60,'Ex.: 0012912'],['hostname','Hostname da máquina',120,'Ex.: NOME-DO-NOTEBOOK']],
+ celular:[['modelo','Modelo do aparelho',120,'Ex.: Samsung Galaxy'],['serial','Número de série',120,'Informe o número de série']]
+};
+function validarEquipamentosTecnico(campos){
+ const dados={};
+ for(const [tipo,lista] of Object.entries(CAMPOS_EQUIPAMENTOS)){
+  dados[tipo]={};
+  for(const [k,rotulo,max] of lista){
+   const v=String(campos[tipo]?.[k]||'').trim();
+   if(v.length>max||/[\u0000-\u001f\u007f]/.test(v))throw new Error('Revise '+rotulo+'.');
+   dados[tipo][k]=v;
+  }
+ }
+ return dados;
+}
+async function salvarEquipamentosTecnico(tid,campos,versao){
+ exigirAdministrador();
+ if(!/^[A-Z0-9_.-]{1,120}$/.test(tid)||!E.cadastro[tid])throw new Error('O técnico não está mais disponível no cadastro.');
+ const dados=validarEquipamentosTecnico(campos),path='equipamentos_tecnicos/'+tid;
+ const montar=anterior=>{
+  if((anterior?.versao||0)!==versao)throw new Error('Os equipamentos foram alterados em outra sessão. Reabra o cadastro antes de editar.');
+  return {...dados,tid,versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};
+ };
+ if(Acesso.modo==='firebase'){
+  await Acesso.fs.runTransaction(async tx=>{
+   const ref=Acesso.fs.doc(path),[snap,cadastro]=await Promise.all([tx.get(ref),tx.get(Acesso.fs.doc('cadastro/tecnicos'))]);
+   if(!cadastro.data()?.t?.[tid])throw new Error('O cadastro do técnico não está mais disponível.');
+   tx.set(ref,montar(snap.exists?snap.data():null));
+  });
+ }else{
+  await Armazem.gravar(path,montar(await Armazem.ler(path)));
+ }
+}
+function formularioEquipamentosTecnico(){
+ return '<section class="cadastro-tecnico-painel" id="tec-painel-equip" role="tabpanel" aria-labelledby="tec-tab-equip" data-tec-painel="equipamentos" hidden><div class="equipamentos-intro"><h3>Equipamentos corporativos</h3><p>Registre os equipamentos sob responsabilidade deste técnico. Os dados não são substituídos por novas planilhas de peças.</p></div><p data-equip-status role="status">Selecione a aba para consultar.</p><button type="button" class="btn pequeno" data-equip-recarregar hidden>Tentar novamente</button><form class="form" data-equip-form hidden>'+Object.entries(CAMPOS_EQUIPAMENTOS).map(([tipo,campos])=>'<fieldset class="equipamento-grupo"><legend>'+(tipo==='notebook'?'Notebook':'Celular')+'</legend><div class="campos-2">'+campos.map(([k,rotulo,max,placeholder])=>'<label class="campo"><span>'+esc(rotulo)+'</span><input type="text" name="'+tipo+'_'+k+'" maxlength="'+max+'" autocomplete="off" placeholder="'+esc(placeholder)+'"></label>').join('')+'</div></fieldset>').join('')+'<p class="nota">Campos não informados podem ficar em branco. Identificadores são armazenados como texto, inclusive zeros à esquerda.</p><p role="alert" data-equip-erro></p></form></section>';
+}
+function prepararEquipamentosTecnico(m,tid){
+ const form=m.el.querySelector('[data-equip-form]'),status=m.el.querySelector('[data-equip-status]'),retry=m.el.querySelector('[data-equip-recarregar]'),save=m.el.querySelector('[data-equip-salvar]'),geral=m.el.querySelector('[data-salvar]'),abas=[...m.el.querySelectorAll('[data-tec-aba]')];
+ let versao=0,carregado=false,carregando=false,salvando=false;
+ const carregar=async()=>{
+  if(carregando||salvando)return;exigirAdministrador();carregando=true;carregado=false;save.disabled=true;retry.hidden=true;form.hidden=true;status.hidden=false;status.textContent='Consultando equipamentos...';
+  try{
+   const d=await Armazem.ler('equipamentos_tecnicos/'+tid,{servidor:true});
+   if(!m.el.isConnected||!podeAdministrar())return;
+   versao=d?.versao||0;
+   for(const [tipo,campos] of Object.entries(CAMPOS_EQUIPAMENTOS))for(const [k] of campos)form.elements[tipo+'_'+k].value=d?.[tipo]?.[k]||'';
+   form.hidden=false;carregado=true;save.disabled=false;
+   status.textContent=d?.atualizadoEm?'Última atualização: '+fmtDataHora(d.atualizadoEm):'Nenhum equipamento cadastrado. Preencha os dados disponíveis.';
+   form.querySelector('[data-equip-erro]').textContent='';
+  }catch(e){if(m.el.isConnected){status.textContent='Não foi possível consultar os equipamentos. Confira a conexão e as permissões.';retry.hidden=false;}}
+  finally{carregando=false;}
+ };
+ const selecionar=aba=>{
+  for(const b of abas){const ativo=b.dataset.tecAba===aba;b.setAttribute('aria-selected',String(ativo));b.tabIndex=ativo?0:-1;}
+  m.el.querySelectorAll('[data-tec-painel]').forEach(p=>{p.hidden=p.dataset.tecPainel!==aba;});
+  geral.hidden=aba!=='geral';save.hidden=aba!=='equipamentos';if(aba==='equipamentos'&&!carregado)carregar();
+ };
+ abas.forEach(b=>{b.addEventListener('click',()=>selecionar(b.dataset.tecAba));b.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const outro=e.key==='Home'?abas[0]:e.key==='End'?abas.at(-1):abas[(abas.indexOf(b)+1)%abas.length];selecionar(outro.dataset.tecAba);outro.focus();}});});
+ retry.addEventListener('click',carregar);
+ const salvar=async()=>{
+  if(!carregado||salvando||!form.reportValidity())return;
+  const dados=Object.fromEntries(Object.entries(CAMPOS_EQUIPAMENTOS).map(([tipo,campos])=>[tipo,Object.fromEntries(campos.map(([k])=>[k,form.elements[tipo+'_'+k].value]))]));
+  const erro=form.querySelector('[data-equip-erro]');erro.textContent='';salvando=true;save.disabled=true;
+  try{await salvarEquipamentosTecnico(tid,dados,versao);versao++;toast('Equipamentos salvos.');m.fechar();}
+  catch(e){erro.textContent=e.code==='permission-denied'||e.code==='sem_permissao'?'Não foi possível salvar. Confira as permissões de administrador.':e.message;}
+  finally{salvando=false;if(m.el.isConnected)save.disabled=!carregado;}
+ };
+ save.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
+ selecionar('geral');
+}

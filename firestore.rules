@@ -22,6 +22,7 @@ service cloud.firestore {
       return identidade() && perfil().ativo == true && perfil().perfil in ['usuario', 'administrador'];
     }
     function administrador() { return autorizado() && perfil().perfil == 'administrador'; }
+    function administradorPrincipal() { return administrador() && perfil().principal == true; }
     function regiaoOperacional(r) { return r is string && !r.upper().matches('^ *(TO|TOCANTINS)([^A-Z].*)?$'); }
     function autor(d) { return d.uid == request.auth.uid && d.email == email(); }
     function porValido(p) { return p.keys().hasOnly(['uid','email']) && autor(p); }
@@ -92,8 +93,10 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/usuarios/$(request.resource.data.email)).data.tecnicoId == id
         && getAfter(/databases/$(database)/documents/usuarios/$(request.resource.data.email)).data.perfil == 'tecnico'
         && (!exists(/databases/$(database)/documents/vinculos_tecnicos/$(id)) || resource.data.email == request.resource.data.email);
-      allow delete: if administrador() && (!('tecnicoId' in getAfter(/databases/$(database)/documents/usuarios/$(resource.data.email)).data)
-        || getAfter(/databases/$(database)/documents/usuarios/$(resource.data.email)).data.tecnicoId != id);
+      allow delete: if administrador() && (
+        (administradorPrincipal() && !existsAfter(/databases/$(database)/documents/usuarios/$(resource.data.email)))
+        || (existsAfter(/databases/$(database)/documents/usuarios/$(resource.data.email))
+          && getAfter(/databases/$(database)/documents/usuarios/$(resource.data.email)).data.get('tecnicoId','') != id));
     }
     match /portal/controle {
       allow get: if autorizado() || tecnico();
@@ -170,6 +173,52 @@ service cloud.firestore {
           // O principal é imutável para terceiros; nenhum administrador gerencia a própria permissão.
           || (administrador() && resource.data.principal == false && id != email()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome','perfil','ativo','tecnicoId','atualizadoEm','atualizadoPor'])));
+      function vinculoLiberado(d) {
+        return !('tecnicoId' in d) || !existsAfter(/databases/$(database)/documents/vinculos_tecnicos/$(d.tecnicoId))
+          || getAfter(/databases/$(database)/documents/vinculos_tecnicos/$(d.tecnicoId)).data.email != id;
+      }
+      allow delete: if administradorPrincipal() && resource.data.principal == false && id != email()
+        && vinculoLiberado(resource.data)
+        && getAfter(/databases/$(database)/documents/auditoria_exclusao_usuarios/$(id)).data.em == request.time
+        && porValido(getAfter(/databases/$(database)/documents/auditoria_exclusao_usuarios/$(id)).data.por);
+    }
+    // O cadastro autorizado é removido, mas o histórico de autoria fica intacto.
+    match /auditoria_exclusao_usuarios/{id} {
+      allow read: if administradorPrincipal();
+      allow create, update: if administradorPrincipal() && id != email()
+        && exists(/databases/$(database)/documents/usuarios/$(id))
+        && !existsAfter(/databases/$(database)/documents/usuarios/$(id))
+        && get(/databases/$(database)/documents/usuarios/$(id)).data.principal == false
+        && request.resource.data.keys().hasOnly(['email','perfil','ativoAnterior','tecnicoId','por','em'])
+        && request.resource.data.keys().hasAll(['email','perfil','ativoAnterior','tecnicoId','por','em'])
+        && request.resource.data.email == id
+        && request.resource.data.perfil == get(/databases/$(database)/documents/usuarios/$(id)).data.perfil
+        && request.resource.data.ativoAnterior == get(/databases/$(database)/documents/usuarios/$(id)).data.ativo
+        && request.resource.data.tecnicoId == get(/databases/$(database)/documents/usuarios/$(id)).data.get('tecnicoId','')
+        && porValido(request.resource.data.por) && request.resource.data.em == request.time;
+      allow delete: if false;
+    }
+    // Patrimônio do técnico: separado dos documentos que as planilhas substituem.
+    match /equipamentos_tecnicos/{id} {
+      function textoEquipamento(v,max) { return v is string && v.size() <= max; }
+      function dadosValidos(d) {
+        return id.matches('^[A-Z0-9_.-]{1,120}$')
+          && get(/databases/$(database)/documents/cadastro/tecnicos).data.t.keys().hasAny([id])
+          && d.keys().hasAll(['tid','notebook','celular','versao','atualizadoEm','atualizadoPor'])
+          && d.keys().hasOnly(['tid','notebook','celular','versao','atualizadoEm','atualizadoPor'])
+          && d.tid == id && d.versao is int && d.versao > 0
+          && d.notebook is map && d.notebook.keys().hasAll(['modelo','armazenamento','ti','hostname'])
+          && d.notebook.keys().hasOnly(['modelo','armazenamento','ti','hostname'])
+          && textoEquipamento(d.notebook.modelo,120) && textoEquipamento(d.notebook.armazenamento,60)
+          && textoEquipamento(d.notebook.ti,60) && textoEquipamento(d.notebook.hostname,120)
+          && d.celular is map && d.celular.keys().hasAll(['modelo','serial'])
+          && d.celular.keys().hasOnly(['modelo','serial'])
+          && textoEquipamento(d.celular.modelo,120) && textoEquipamento(d.celular.serial,120)
+          && porValido(d.atualizadoPor) && d.atualizadoEm == request.time;
+      }
+      allow read: if administrador();
+      allow create: if administrador() && dadosValidos(request.resource.data) && request.resource.data.versao == 1;
+      allow update: if administrador() && dadosValidos(request.resource.data) && request.resource.data.versao == resource.data.versao + 1;
       allow delete: if false;
     }
     match /servicos/lembretes-ferias { allow get: if autorizado(); allow list, write: if false; }

@@ -26,6 +26,16 @@ try{
   if(!opcoesVinculoTecnico().some(t=>t.id==='SC--ANA_PORTAL'))throw new Error('O estoque da segunda UF precisa estar disponível para vínculo explícito.');
   irPara('usuarios');
  });
+ // Equipamentos ficam em aba própria e persistem no banco sem misturar estoque.
+ await admin.evaluate(()=>irPara('tecnicos',{tid:'ANA_PORTAL'}));
+ await admin.locator('.ficha-acoes [data-acao="editar-tecnico"]').click();
+ await admin.locator('[data-tec-aba="equipamentos"]').click();
+ const equipamento=admin.locator('[data-equip-form]');await equipamento.waitFor();
+ const dadosEquip={notebook_modelo:'Notebook teste',notebook_armazenamento:'SSD 512 GB',notebook_ti:'0012912',notebook_hostname:'PC-TESTE',celular_modelo:'Celular teste',celular_serial:'000123XYZ'};
+ for(const [k,v] of Object.entries(dadosEquip))await equipamento.locator('[name="'+k+'"]').fill(v);
+ await admin.locator('[data-equip-salvar]').click();await equipamento.waitFor({state:'detached'});
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).notebook.ti),'0012912');
+ await admin.evaluate(()=>irPara('usuarios'));
  await admin.locator('[data-acao="novo-acesso-tecnico"]').click();await admin.locator('.modal [name="email"]').fill('ana@empresa.com');await admin.locator('.modal [name="gerarSenha"]').uncheck();await admin.locator('.modal [name="tecnicoId"]').selectOption('PR--ANA_PORTAL');await admin.locator('.modal [data-salvar]').click();
  await admin.waitForFunction(()=>E.usuarios.some(u=>u.email==='ana@empresa.com'&&u.perfil==='tecnico'));
  const duplicado=await admin.evaluate(async()=>{try{await salvarUsuario('duplicado@empresa.com','tecnico',true,'PR--ANA_PORTAL');return '';}catch(e){return e.message;}});assert.match(duplicado,/já está vinculado/);
@@ -74,5 +84,16 @@ try{
  const bloqueado=await admin.evaluate(async()=>{try{await salvarUsuario('ana@empresa.com','tecnico',true,'PR--ANA_PORTAL');return '';}catch(e){return e.message;}});assert.match(bloqueado,/Reative o cadastro/);
  await admin.evaluate(()=>alterarExclusaoTecnico('ANA_PORTAL',false));
  assert.equal(await admin.evaluate(async()=>(await Armazem.ler('usuarios/ana@empresa.com')).ativo),false,'reativar cadastro não reabre acesso automaticamente');
+ // Exclusão de usuário principal: confirmação explícita, vínculo liberado, patrimônio preservado.
+ await admin.evaluate(()=>irPara('usuarios'));
+ await admin.waitForFunction(()=>E.usuarios.some(u=>u.email==='ana@empresa.com'));
+ await admin.locator('[data-acao="editar-usuario"][data-email="ana@empresa.com"]').click();
+ const detalhe=admin.locator('.usuario-exclusao-admin');assert.equal(await detalhe.evaluate(el=>el.open),false);
+ await detalhe.locator('summary').click();await detalhe.locator('[data-excluir-usuario]').click();
+ const excluir=admin.locator('[data-confirmar-excluir-usuario]');assert.equal(await excluir.isDisabled(),true);
+ await admin.locator('[name="emailConfirmacao"]').fill('ana@empresa.com');await excluir.click();
+ await admin.waitForFunction(()=>!E.usuarios.some(u=>u.email==='ana@empresa.com'));
+ await admin.locator('.modal-fundo').waitFor({state:'detached'});
+ assert.deepEqual(await admin.evaluate(async()=>[await Armazem.ler('usuarios/ana@empresa.com',{servidor:true}),await Armazem.ler('vinculos_tecnicos/PR--ANA_PORTAL',{servidor:true}),(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).celular.serial,E.novas[0].qtd]),[null,null,'000123XYZ',5]);
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

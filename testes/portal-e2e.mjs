@@ -22,8 +22,8 @@ try{
  const admin=await abrir('teste@exemplo.com');
  await admin.evaluate(async()=>{
   const pessoa={area:'tecnico',localidade:'',ativo:true,nascimento:'',admissao:'',email:'',telefone:'',telegram:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:''};
-  await salvarPessoa({...pessoa,nome:'ANA PORTAL',matricula:'FICHA-EQ',regiao:'PR'});
-  await salvarPessoa({...pessoa,nome:'BIA PORTAL',matricula:'FICHA-BIA',regiao:'SC'});
+  await salvarPessoa({...pessoa,nome:'ANA PORTAL',matricula:'FICHA-EQ',regiao:'PR'},0);
+  await salvarPessoa({...pessoa,nome:'BIA PORTAL',matricula:'FICHA-BIA',regiao:'SC'},0);
   window.__importarRigoroso=lidos=>importarLote(lidos,()=>{},{dataRelatorio:hojeISO(),confirmarIntegridade:()=>true,confirmarReentrada:()=>true});
   window.__itemPortal=(regiao,tipo,mat,qtd,versao=1)=>({tipo,regiao,nome:`${regiao}-${tipo}.csv`,hash:mat+'-'+versao,linhasLidas:1,avisos:[],itens:[{tecNome:regiao==='SC'?'BIA PORTAL':'ANA PORTAL',tecChave:regiao==='SC'?'BIA PORTAL':'ANA PORTAL',mat,desc:`Peça ${mat}`,qtd,nf:'NF'+versao,remessa:'REM'+versao,chamado:'100'+versao,dataFT:'2026-10-19 10:00',qtdUso:qtd,tipoEnvio:tipo==='novas'?'BACKUP':''}]});
   const u=__itemPortal('PR','usadas','USADA-PR',2);

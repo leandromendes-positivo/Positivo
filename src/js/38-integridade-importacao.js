@@ -55,6 +55,7 @@ function motivoLinhaRigorosa(i,tipo){
  if(i.problemaLeitura)return i.problemaLeitura;
  if(!i.mat||!Number.isSafeInteger(i.qtd)||i.qtd<0)return 'Material ou quantidade inválida';
  if(i.qtd===0)return '';
+ if(tipo==='novas'&&(!i.tipoEnvio||i.tipoEnvio==='SEM TIPO'))return 'Nova sem tipo de envio identificado';
  if(!i.nf&&!i.remessa&&!i.chamado)return 'Sem NF, remessa ou chamado para distinguir a peça';
  if(tipo==='usadas'&&(!i.dataFT||!/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(i.dataFT)||somaDias(i.dataFT.slice(0,10),0)!==i.dataFT.slice(0,10)||i.dataFT.slice(0,10)>hojeISO()))return 'Usada sem Data FT válida';
  if(ppImportacao(i.tipoEnvio)&&!/^\d{1,32}$/.test(i.chamado||''))return 'PP sem número de chamado válido';

@@ -188,7 +188,7 @@ async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, 
  */
 async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   exigirAdministrador();
-  const rigorosa=Acesso.modo==='firebase'||opcoes.rigoroso===true;
+  const rigorosa=Acesso.modo==='firebase'||opcoes.rigoroso===true||E.indice.integridade===1;
   const hoje = hojeISO();
   const dataRelatorio=rigorosa?(opcoes.dataRelatorio||''):hoje;
   if(rigorosa&&(!/^\d{4}-\d{2}-\d{2}$/.test(dataRelatorio)||dataRelatorio>hoje||somaDias(dataRelatorio,0)!==dataRelatorio))throw new Error('Informe a data real da foto exportada (até hoje). Nenhum saldo foi alterado.');

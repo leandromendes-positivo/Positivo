@@ -167,6 +167,12 @@ async function lerRelatorio(arquivo, opcoes = {}) {
   }
   if (!opcoes.tipo && tipoCab==='usadas' && !tipoNome) avisos.push('As colunas são comuns a Usadas e RMDF. Confira o tipo antes de importar.');
   const regiao = (opcoes.regiao || regiaoDoNome(nome) || "").toUpperCase();
+  if(rigorosa){
+    if(!['PR','SC','RS'].includes(regiao))throw new ErroLeitura('Centro de Custo não autorizado para importação.');
+    if(tipo==='novas'&&(!('tipoEnvio' in mapa)||!('chamado' in mapa)))throw new ErroLeitura('Novas exigem as colunas TIPO e Chamado para identificar PP. Use a exportação integral.');
+    if(tipo==='usadas'&&!('dataFT' in mapa))throw new ErroLeitura('Usadas exigem a coluna Data FT. Nenhum saldo foi alterado.');
+    if(tipoCab==='novas'&&tipo!=='novas'||tipoCab==='usadas'&&tipo==='novas')throw new ErroLeitura('As colunas não correspondem ao tipo selecionado. Confira a origem do relatório.');
+  }
   if (!regiao) {
     throw new ErroLeitura("Não identifiquei a região pelo nome do arquivo. Escolha a região ou renomeie como \"PR Usadas.csv\".", { precisa: "regiao", tipo });
   }

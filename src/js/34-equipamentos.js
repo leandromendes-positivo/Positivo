@@ -1,7 +1,7 @@
 /* Equipamentos do técnico: documento independente das importações de estoque. */
 const CAMPOS_EQUIPAMENTOS={
  notebook:[['modelo','Modelo do notebook',120,'Ex.: Positivo Motion'],['armazenamento','Capacidade de armazenamento',60,'Ex.: 256 GB'],['ti','T.I. da máquina',60,'Ex.: 0012912'],['hostname','Hostname da máquina',120,'Ex.: NOME-DO-NOTEBOOK']],
- celular:[['modelo','Modelo do aparelho',120,'Ex.: Samsung Galaxy'],['serial','Número de série',120,'Informe o número de série']]
+ celular:[['modelo','Modelo do aparelho',120,'Ex.: Positivo Twist'],['serial','Número de série',120,'Informe o número de série']]
 };
 // Capacidades de armazenamento (SSD), sem repetir a tecnologia no cadastro.
 const OPCOES_ARMAZENAMENTO=['32 GB','60 GB','64 GB','120 GB','128 GB','240 GB','250 GB','256 GB','480 GB','500 GB','512 GB','960 GB','1 TB','2 TB','4 TB','8 TB'];

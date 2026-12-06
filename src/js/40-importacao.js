@@ -40,7 +40,7 @@ function compararFoto(lido, hoje, agoraS, lote, foto = E, extravios = []) {
       if (ant) mantidos++; else entradas++;
       novas.push({
         k, tid: idSeguro(it.tecChave), regiao: R, nf: it.nf, remessa: it.remessa, mat: it.mat,
-        chamado: it.chamado, dataFT: it.dataFT, qtd: it.qtd, desde: ant ? ant.desde : hoje, episodio: ant ? ant.episodio || '' : lote, perdaBaixada: ant?.perdaBaixada || 0,
+        chamado: it.chamado, dataFT: it.dataFT, qtd: it.qtd, desde: ant ? ant.desde : hoje, ...(ant ? (ant.episodio?{episodio:ant.episodio}:{}) : {episodio:lote}), ...(ant?.perdaBaixada?{perdaBaixada:ant.perdaBaixada}:{}),
         qtdUso: Math.max(it.qtd, ant ? ant.qtdUso || ant.qtd : 0),
         matSol: it.matSol && it.matSol !== it.mat ? it.matSol : "",
       });
@@ -81,7 +81,7 @@ function compararFoto(lido, hoje, agoraS, lote, foto = E, extravios = []) {
     let a = agg.get(chave);
     if (!a) {
       const ant = anteriores.get(chave);
-      agg.set(chave, (a = { tid, regiao: R, mat: it.mat, tipoEnvio: it.tipoEnvio, qtd: 0, linhas: 0, desde: ant ? ant.desde : primeiraObservacao.get(`${tid}|${it.mat}`) || hoje, episodio: ant ? ant.episodio || '' : lote }));
+      agg.set(chave, (a = { tid, regiao: R, mat: it.mat, tipoEnvio: it.tipoEnvio, qtd: 0, linhas: 0, desde: ant ? ant.desde : primeiraObservacao.get(`${tid}|${it.mat}`) || hoje, ...(ant ? (ant.episodio?{episodio:ant.episodio}:{}) : {episodio:lote}) }));
     }
     a.qtd += it.qtd;
     a.linhas++;

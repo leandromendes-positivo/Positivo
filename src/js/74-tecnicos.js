@@ -51,7 +51,7 @@ function renderTecnicos() {
         <th></th>
       </tr></thead>
       <tbody>${lista.map((t) => `<tr>
-        <td><span class="celula-tec">${avatar(t.nome, t.tipo)}<span><button class="link-forte" data-acao="tecnico" data-tid="${esc(t.tid)}">${esc(t.nome)}</button>${t.cad.apelido ? `<small class="sub-celula">${esc(t.nomeOriginal)}</small>` : ""}${podeAdministrar()?`<span class="tecnico-relacao-controle">${botaoRelacaoTecnico(t)}</span>`:''}</span></span></td>
+        <td><span class="celula-tec">${avatar(t.nome, t.tipo)}<span><button class="link-forte" data-acao="tecnico" data-tid="${esc(t.tid)}">${esc(t.nome)}</button>${t.cad.apelido ? `<small class="sub-celula">${esc(t.nomeOriginal)}</small>` : ""}</span></span></td>
         <td>${regiaoTag(t.regiao)}<small class="sub-celula">${LOCALIDADES[t.localidade] || LOCALIDADES[""]}</small></td>
         <td>${t.telefone ? `<span class="mono nowrap">${esc(fmtTelefone(t.telefone))}</span>` : `<button class="link" data-acao="editar-tecnico" data-tid="${esc(t.tid)}">Cadastrar</button>`}</td>
         <td class="num">${fmtNum(t.nUsadas)}</td><td class="num">${fmtNum(t.nRmdf)}</td>
@@ -115,7 +115,6 @@ function renderFicha(tid) {
         ${t.obs ? `<p class="ficha-obs"></p>` : ""}
       </div>
       <div class="ficha-acoes"><button class="btn" data-acao="inventario-tecnico" data-tid="${esc(t.tid)}">${icone("caixa")}Histórico de peças</button><button class="btn" data-acao="historico-agenda" data-tid="${esc(t.tid)}">${icone("calendario")}Histórico de agendamentos</button>
-        ${botaoRelacaoTecnico(t,false)}
         ${t.novasLinhas.length ? `<button class="btn" data-acao="cobrar" data-aba="novas" data-tid="${esc(t.tid)}">${icone("mensagem")}Cobrar novas</button>` : ""}
         ${t.rmdf.length ? `<button class="btn" data-acao="cobrar" data-aba="rmdf" data-tid="${esc(t.tid)}">${icone("mensagem")}Cobrar RMDF</button>` : ""}
         ${t.retornos.length ? `<button class="btn prim" data-acao="cobrar" data-tid="${esc(t.tid)}" data-aba="${t.itensCobrar.length ? "cobrar" : "todos"}">${icone("mensagem")}Cobrar</button>` : ""}

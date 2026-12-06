@@ -57,8 +57,19 @@ try{
   }
   E.usuarios=await Armazem.consultar('usuarios');UI.tc.mostrarSemDados=true;mudou();irPara('tecnicos');
  });
+ const abrirSituacao=async(tid)=>{
+  await p.locator('[data-acao="editar-tecnico"][title="Editar cadastro"][data-tid="'+tid+'"]').click();
+  const detalhes=p.locator('.tecnico-situacao-admin');
+  assert.equal(await detalhes.evaluate(el=>el.open),false,'ações administrativas recolhidas');
+  await detalhes.locator('summary').click();
+ };
  const exclusao=p.locator('[data-acao="excluir-tecnico"][data-tid="SEM-PECAS"]');
- assert.equal(await exclusao.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),true,'excluir aparece ao lado do nome, sem rolar a tabela');
+ assert.equal(await exclusao.count(),0,'excluir não aparece na lista');
+ await abrirSituacao('SEM-PECAS');
+ assert.equal(await exclusao.isVisible(),true);
+ await exclusao.click();
+ await p.locator('.modal-fundo').last().locator('[data-fechar]').first().click();
+ assert.equal(await p.evaluate(()=>!!E.cadastro['SEM-PECAS'].excluido),false,'cancelamento não altera cadastro');
  await exclusao.click();
  await p.locator('.modal [data-ok]').click();await p.waitForFunction(()=>E.cadastro['SEM-PECAS'].excluido);
  assert.equal(await p.locator('[data-acao="tecnico"][data-tid="SEM-PECAS"]').count(),0);
@@ -75,12 +86,12 @@ try{
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,`${tema}/${width}: cadastros sem transbordamento`);
  }
  await p.setViewportSize({width:1440,height:1000});
- await p.locator('[data-acao="reativar-tecnico"][data-tid="SEM-PECAS"]').click();await p.locator('.modal [data-ok]').click();
+ await abrirSituacao('SEM-PECAS');await p.locator('[data-acao="reativar-tecnico"][data-tid="SEM-PECAS"]').click();await p.locator('.modal [data-ok]').click();
  await p.waitForFunction(()=>E.cadastro['SEM-PECAS'].excluido===false);
  assert.equal(await p.evaluate(async()=>(await Armazem.ler('usuarios/tecnico.pr@empresa.test')).ativo),false,'reativar cadastro não libera novamente o login');
  await p.locator('[data-acao="tecnicos-situacao"][data-situacao="ativos"]').click();
- await p.locator('[data-acao="excluir-tecnico"][data-tid="ANA"]').click();
- assert.match(await p.locator('.modal').innerText(),/continuam no estoque/);await p.locator('.modal [data-ok]').click();
+ await abrirSituacao('ANA');await p.locator('[data-acao="excluir-tecnico"][data-tid="ANA"]').click();
+ assert.match(await p.locator('.modal-fundo').last().locator('.modal').innerText(),/continuam no estoque/);await p.locator('.modal [data-ok]').click();
  await p.waitForFunction(()=>E.cadastro.ANA.excluido);
  assert.equal(await p.evaluate(()=>derivar().mapa.get('ANA').novasQtd),6);assert.equal(await p.evaluate(()=>opcoesPdfTecnico().some(t=>t.tid==='ANA')),false,'excluídos saem dos relatórios de ativos');
  assert.equal(await p.evaluate(()=>opcoesPdfTecnico(derivar(),'excluidos').some(t=>t.tid==='ANA')),true,'peças pendentes podem ser conferidas nos relatórios de excluídos');

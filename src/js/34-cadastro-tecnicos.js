@@ -38,7 +38,8 @@ async function modalExcluirTecnico(tid,reativar=false){
   const ok=await confirmar({titulo:reativar?'Reativar técnico na relação?':'Excluir técnico da relação?',
     texto:reativar?`${nomeTecnico(tid)} voltará aos cadastros ativos. Se precisar liberar o login novamente, reative também o usuário em Cadastro de usuários.`:`${nomeTecnico(tid)} sairá da relação ativa e os acessos técnicos vinculados serão desativados. O nome e o histórico serão preservados.${quantidade?` As ${plural(quantidade,'peça','peças')} que ainda estão com ele continuam no estoque e no acompanhamento de devoluções.`:''}`,
     ok:reativar?'Reativar técnico':'Excluir da relação',perigo:!reativar});
-  if(!ok)return;
+  if(!ok)return false;
   const r=await alterarExclusaoTecnico(tid,!reativar,assinatura);UI.tid=null;UI.tc.situacao=reativar?'excluidos':'ativos';
   toast(reativar?'Técnico reativado.':`Técnico excluído da relação ativa.${r.acessosDesativados?` ${plural(r.acessosDesativados,'acesso desativado','acessos desativados')}.`:''}`);renderizar(true);
+  return true;
 }

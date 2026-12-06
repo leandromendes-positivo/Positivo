@@ -262,8 +262,26 @@ function modalTecnico(tid, focarPrazos = false) {
       </fieldset>
       <label class="campo"><span>Observações</span><textarea name="obs" rows="3" maxlength="500"></textarea></label>
       ${t ? `<p class="nota">${plural(t.nUsadas, "peça usada pendente", "peças usadas pendentes")} · ${plural(t.novasTodas || 0, "peça nova", "peças novas")} · ${plural(t.nRmdf || 0, "peça RMDF", "peças RMDF")} no último relatório.</p>` : ""}
-    </form>`,
+    </form>
+    <details class="tecnico-situacao-admin">
+      <summary>${icone('ajustes')} Gerenciar situação do cadastro</summary>
+      <div class="tecnico-situacao-admin-corpo">
+        <p><strong>Situação atual:</strong> ${tecnicoExcluido(tid)?'Excluído da relação':'Ativo'}</p>
+        <p class="nota">Esta ação administrativa é independente da edição de dados. ${tecnicoExcluido(tid)?'Reativar o cadastro não libera automaticamente o login vinculado.':'Excluir da relação desativa os acessos técnicos vinculados, mas preserva as peças e o histórico.'}</p>
+        ${botaoRelacaoTecnico({tid,nome:t?.nome||nomeBonito(nomeRelatorio)},false)}
+      </div>
+    </details>`,
     rodape: `<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-salvar>Salvar</button>`,
+  });
+  const acaoSituacao=m.el.querySelector('.tecnico-situacao-admin .tecnico-relacao-acao');
+  acaoSituacao?.addEventListener('click',async e=>{
+    e.preventDefault();e.stopPropagation();
+    if(acaoSituacao.disabled)return;
+    acaoSituacao.disabled=true;
+    try{
+      if(await modalExcluirTecnico(tid,tecnicoExcluido(tid)))m.fechar();
+    }catch(erro){toast(erroAmigavel(erro).message,'erro');}
+    finally{if(acaoSituacao.isConnected)acaoSituacao.disabled=false;}
   });
   const f = m.el.querySelector("#tec-form");
   f.apelido.value = c.apelido || "";

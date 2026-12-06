@@ -816,3 +816,14 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .acesso-campo-copia { display: flex; align-items: stretch; gap: 8px; margin-top: 6px; min-width: 0; }
 .acesso-campo-copia input { flex: 1; min-width: 0; width: 0; }
 .acesso-campo-copia .btn { flex: none; align-self: stretch; }
+
+/* Ações de situação ficam separadas do formulário e recolhidas por padrão. */
+.tecnico-situacao-admin{margin-top:22px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.tecnico-situacao-admin>summary{display:flex;align-items:center;gap:8px;padding:14px 0;cursor:pointer;font-weight:600;list-style:none}
+.tecnico-situacao-admin>summary::-webkit-details-marker{display:none}
+.tecnico-situacao-admin>summary::after{content:'+';margin-left:auto;color:var(--muted);font-size:18px}
+.tecnico-situacao-admin[open]>summary::after{content:'−'}
+.tecnico-situacao-admin>summary .ic{width:17px;height:17px;color:var(--muted)}
+.tecnico-situacao-admin-corpo{border-top:1px solid var(--line);padding:14px 0 16px}
+.tecnico-situacao-admin-corpo p{margin:0 0 10px}
+.tecnico-situacao-admin-corpo .tecnico-relacao-acao{margin-top:4px;min-height:38px}

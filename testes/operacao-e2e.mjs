@@ -48,7 +48,7 @@ try {
 
   // O enquadramento preserva a arte e os filtros não remontam a página inteira.
   assert.equal(await page.locator(".operacao-hero").count(), 0, "indicadores ocupam o topo, sem banner decorativo");
-  const heroOriginal = await page.locator(".indicadores-operacao").elementHandle();
+  const heroOriginal = await page.locator(".indicadores-pecas").elementHandle();
   await page.locator('[data-acao="painel-zoom"][data-passo="1"]').click();
   assert.equal(await page.evaluate(() => UIpainel.zoom), 1.5);
   assert.match(await page.locator(".mapa-cena").getAttribute("style"), /scale\(1.5\)/);

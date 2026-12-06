@@ -131,13 +131,13 @@ try {
 
   // Os atalhos dos indicadores limpam os filtros de consultas anteriores.
   await page.evaluate(() => { UI.cob.regiao='ZZ';UI.cob.busca='antigo';UI.cob.tipo='novas'; });
-  await card.click();
-  assert.deepEqual(await page.evaluate(() => [UI.pagina,UI.cob.regiao,UI.cob.busca,UI.cob.tipo,UI.cob.aba]), ['cobrancas','','','retornos','todos']);
-  assert.equal(await page.evaluate(()=>dadosListaCobrancas().reduce((s,r)=>s+r.qtd,0)),10,'o atalho inclui usadas e RMDF e soma quantidades');
+  await page.locator('.kpi-cobrancas').click();
+  assert.deepEqual(await page.evaluate(() => [UI.pagina,UI.cob.regiao,UI.cob.busca,UI.cob.tipo,UI.cob.aba]), ['cobrancas','','','retornos','cobrar']);
+  assert.equal(await page.evaluate(()=>dadosListaCobrancas().reduce((s,r)=>s+r.qtd,0)),await page.evaluate(()=>derivar().kpi.cobrarPecas),'o atalho usa a fila de cobrança atual');
   await page.locator('[data-nav="painel"]').click();
-  await page.evaluate(() => { UI.es.regiao = 'ZZ'; UI.es.status = 'acima'; });
+  await page.evaluate(() => { UIconsultaNovas.filtros.regiao = 'ZZ'; UIconsultaNovas.filtros.busca = 'antigo'; });
   await page.locator('.kpi-estoque').click();
-  assert.deepEqual(await page.evaluate(() => [UI.es.regiao, UI.es.status]), ['', '']);
+  assert.deepEqual(await page.evaluate(() => [UI.pagina,UIconsultaNovas.filtros.regiao,UIconsultaNovas.filtros.busca]), ['novas','','']);
 
   // Todas as telas mantêm o contexto e não geram rolagem horizontal da página.
   for (const pagina of ['painel', 'cobrancas', 'usadas', 'estoque', 'tecnicos', 'importar', 'config']) {

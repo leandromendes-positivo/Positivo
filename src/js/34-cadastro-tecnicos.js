@@ -14,11 +14,11 @@ async function alterarExclusaoTecnico(tid,excluido,assinaturaEsperada=assinatura
   if(Acesso.modo==='firebase'){
     const ref=Acesso.fs.doc('cadastro/tecnicos'),refs=vinculados.map(u=>Acesso.fs.doc(`usuarios/${u.id}`));
     const resultado=await Acesso.fs.runTransaction(async tx=>{
-      const [snap,...perfis]=await Promise.all([tx.get(ref),...refs.map(r=>tx.get(r))]);
+      const controle=Acesso.fs.doc('cadastro/controle_pessoas'),[snap,rev,...perfis]=await Promise.all([tx.get(ref),tx.get(controle),...refs.map(r=>tx.get(r))]);
       cadastro=atualizar(decodificarFS(snap.data()));
       const ids=[];
       perfis.forEach((p,n)=>{const u=p.data();if(!u||!u.ativo||!usuarioDoTecnico(u,tid))return;if(u.principal)throw new Error('O acesso principal é protegido.');ids.push(vinculados[n].id);});
-      tx.set(ref,{...snap.data(),t:{...snap.data().t,[tid]:cadastro}});
+      tx.set(ref,{...snap.data(),t:{...snap.data().t,[tid]:cadastro}});tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
       perfis.forEach((p,n)=>{if(ids.includes(vinculados[n].id))tx.update(refs[n],{ativo:false,atualizadoPor:por,atualizadoEm:carimboServidor()});});
       return {cadastro,desativados:ids};
     });

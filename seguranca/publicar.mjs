@@ -42,4 +42,5 @@ await db.doc('seguranca/portal').set({versao:2});
 await prepararPortalExistente(db);
 const source=await readFile(new URL('../firestore.rules',import.meta.url),'utf8');
 await getSecurityRules(app).releaseFirestoreRulesetFromSource(source);
-console.log('Regras de acesso publicadas e administrador principal validado.');
+await db.doc('seguranca/integridade_importacao').set({versao:1});
+console.log('Regras de acesso publicadas, administrador principal validado e importação rigorosa ativada.');

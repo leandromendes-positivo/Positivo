@@ -29,7 +29,8 @@ async function receberArquivos(lista) {
   } finally { UI.im.lendo=false; }
   UI.im.fila = fila;
   renderizar(true);
-  if (fila.every(i=>i.lido && tipoDoNome(i.nome)===i.tipo) && !fila.some(i=>i.tipo==='rmdf')) await executarImportacao();
+  UI.im.dataRelatorio='';
+  if (Acesso.modo!=='firebase'&&fila.every(i=>i.lido && tipoDoNome(i.nome)===i.tipo) && !fila.some(i=>i.tipo==='rmdf')) await executarImportacao();
 }
 
 async function executarImportacao() {
@@ -62,7 +63,7 @@ async function executarImportacao() {
       s.progresso = msg;
       const el = document.querySelector("[data-progresso]");
       if (el) el.textContent = msg;
-    },{confirmarAnterior:arquivos=>confirmar({titulo:'Confirme a data dos relatórios',texto:'Estes arquivos coincidem com a foto anterior, diferente da atual: '+arquivos.map(a=>a.nome).join(', ')+'. Um arquivo antigo pode reabrir peças já devolvidas. Confirme somente se os arquivos foram exportados novamente e representam o saldo atual.',ok:'Confirmar relatório atual'})});
+    },{dataRelatorio:s.dataRelatorio||'',confirmarIntegridade:({resultados,conferencias,dataRelatorio,avisos})=>confirmar({titulo:'Validar foto integral dos relatórios',texto:'Data real: '+fmtData(dataRelatorio)+'. '+resultados.map(r=>r.regiao+' / '+r.tipo+': '+fmtNum(r.qtd)+' peças aceitas, '+fmtNum(r.ignoradas||0)+' linhas ignoradas'+(r.bloqueado?' (grupo suspenso)':'')).join(' · ')+'. '+conferencias+' saídas/divergências para conferência; nenhuma devolução automática. '+avisos.slice(0,5).join(' · ')+' Confirme somente se a exportação for integral e atual.',ok:'Confirmar foto integral'}),confirmarReentrada:linhas=>confirmar({titulo:'Referências que reapareceram',texto:'Estas referências já saíram ou tiveram quantidade reduzida: '+linhas.slice(0,12).map(i=>i.tecnico+' / '+i.mat+' / '+[i.chamado,i.nf,i.remessa].filter(Boolean).join(' / ')+' / '+i.qtd+' un.').join(' · ')+'. Confira a entrada real no sistema de origem. Não confirme uma planilha antiga.',ok:'Confirmar nova entrada comprovada',perigo:true}),confirmarAnterior:arquivos=>confirmar({titulo:'Confirme a data dos relatórios',texto:'Estes arquivos coincidem com a foto anterior, diferente da atual: '+arquivos.map(a=>a.nome).join(', ')+'. Um arquivo antigo pode reabrir peças já devolvidas. Confirme somente se os arquivos foram exportados novamente e representam o saldo atual.',ok:'Confirmar relatório atual'})});
     s.resultado = r;
     s.fila = s.fila.filter((i) => !i.lido);
     const D = derivar();
@@ -95,6 +96,7 @@ function renderImportar() {
     partes.push(`<div class="faixa alerta compacta">${icone("alerta")}<div><strong>${esc(titulo)}</strong><span>${esc(texto)}</span></div></div>`);
   }
   partes.push(cartaoReversaoImportacao());
+  if(Acesso.modo==='firebase'||E.indice.integridade===1){partes.push('<div class="faixa info compacta"><div><strong>Importação rigorosa · somente colaboradores ativos cadastrados em Pessoas</strong><span>Nome completo + Centro de Custo + matrícula autorizada. Saídas são conferidas antes de virar devolução. Relatórios antigos e PP sem chamado não entram no saldo.</span></div></div>');partes.push(painelConferenciasRigorosas());UI.posRender=prepararConferenciasRigorosas;}
   if (s.processando) {
     partes.push(`<div class="cartao processando"><div class="girando" aria-hidden="true"></div><div><strong>Importando…</strong><p data-progresso>${esc(s.progresso)}</p></div></div>`);
   } else {
@@ -106,7 +108,7 @@ function renderImportar() {
   partes.push(`<div class="grade-2">${cartao("Última atualização de cada planilha", tabelaFrescor(D), { sub: "Importe todo dia para os prazos ficarem certos" })}${cartao("Como nomear os arquivos", `<div class="dicas-nome">
       <p>O sistema reconhece a região e o tipo pelo nome do arquivo e confere pelas colunas:</p>
       <ul><li><span class="mono">PR Novas.csv</span> · <span class="mono">PR Usadas.csv</span> · <span class="mono">PR RMDF.csv</span></li><li><span class="mono">RS Novas.csv</span> · <span class="mono">RS Usadas.csv</span> · <span class="mono">RS RMDF.csv</span></li><li><span class="mono">SC Novas.csv</span> · <span class="mono">SC Usadas.csv</span> · <span class="mono">SC RMDF.csv</span></li></ul>
-      <p>Cada planilha substitui somente a foto anterior do mesmo tipo e Centro de Custo. RMDF identifica peças novas que apresentaram defeito no atendimento e integra o estoque do técnico. Peças usadas ou RMDF que saem da planilha contam como <strong>devolvida</strong> naquele dia.</p><p><strong>Dias com peças novas:</strong> a contagem começou em ${fmtData(INICIO_CONTAGEM_NOVAS)}. A primeira aparição acompanhada é o dia 1; o mesmo material nos relatórios seguintes do técnico mantém a data inicial. Reenviar no mesmo dia não soma dias. Se o material sair e depois voltar, começa uma nova contagem.</p></div>`)}</div>`);
+      <p>Cada planilha substitui somente a foto anterior do mesmo tipo e Centro de Custo. RMDF identifica peças novas que apresentaram defeito no atendimento e integra o estoque do técnico. ${Acesso.modo==='firebase'||E.indice.integridade===1?'Saídas das planilhas ficam em conferência; somente devoluções comprovadas entram no histórico.':'Peças usadas ou RMDF que saem da planilha contam como devolvidas na demonstração legada.'}</p><p><strong>Dias com peças novas:</strong> a contagem começou em ${fmtData(INICIO_CONTAGEM_NOVAS)}. A primeira aparição acompanhada é o dia 1; o mesmo material nos relatórios seguintes do técnico mantém a data inicial. Reenviar no mesmo dia não soma dias. Se o material sair e depois voltar, começa uma nova contagem.</p></div>`)}</div>`);
   partes.push(cartao("Histórico de importações", tabelaImportacoes(), { sub: "Desfazer volta as planilhas daquela importação para a versão anterior" }));
   return partes.join("");
 }
@@ -114,8 +116,8 @@ function renderImportar() {
 function cartaoFila() {
   const s = UI.im;
   const pendentes = s.fila.filter((i) => !i.lido);
-  const novos=[...new Map(s.fila.flatMap(i=>i.lido?.itens||[]).filter(i=>!E.cadastro[idSeguro(i.tecChave)]).map(i=>[i.tecChave,i.tecNome])).values()];
-  return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e os Centros de Custo antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
+  const novos=Acesso.modo==='firebase'?[]:[...new Map(s.fila.flatMap(i=>i.lido?.itens||[]).filter(i=>!E.cadastro[idSeguro(i.tecChave)]).map(i=>[i.tecChave,i.tecNome])).values()];
+  return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${Acesso.modo==='firebase'?`<label class="campo"><span>Data real da exportação (mesma para todos os arquivos do lote)</span><input type="date" data-mudar="data-relatorio-rigoroso" value="${esc(s.dataRelatorio||'')}" max="${hojeISO()}" required><small>Use a data da foto integral exportada do sistema de origem. Não use arquivos parciais.</small></label>`:''}${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e os Centros de Custo antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
     <thead><tr><th>Arquivo</th><th>Região</th><th>Tipo</th><th class="num">Linhas</th><th>Situação</th><th>Ações</th></tr></thead>
     <tbody>${s.fila.map((it, n) => `<tr>
       <td class="mono">${esc(it.nome)}</td>
@@ -139,7 +141,7 @@ function cartaoResultado(r) {
       <td class="mono">${esc(x.nome)}</td><td>${regiaoTag(x.regiao)}</td><td>${x.tipo === "rmdf" ? "RMDF" : usadas ? "Usadas" : "Novas"}</td>
       <td class="num">${fmtNum(x.linhas)}</td>
       <td class="num">${fmtNum(x.qtd)}${!usadas && x.qtdAntes != null && x.qtdAntes !== x.qtd ? ` <small>(antes ${fmtNum(x.qtdAntes)})</small>` : ""}</td>
-      <td><div class="pills">${mud}</div>${(x.avisos || []).map((a) => `<small class="aviso-linha">${icone("info")}${esc(a)}</small>`).join("")}</td>
+      <td><div class="pills">${mud}</div>${x.ignoradas?`<small class="aviso-linha">${fmtNum(x.ignoradas)} linhas ignoradas · ${fmtNum(x.qtdIgnorada||0)} unidades</small>`:''}${x.saidasConferenciaQtd?`<small class="aviso-linha">${fmtNum(x.saidasConferenciaQtd)} unidades aguardando conferência</small>`:''}${x.ignoradasDetalhes?.length?`<details><summary>Ver exemplos ignorados</summary>${x.ignoradasDetalhes.map(i=>`<p class="nota">${esc(i.tecnico)} · ${esc(i.mat)} · ${esc(i.chamado||'')} — ${esc(i.motivo)}</p>`).join('')}</details>`:''}${(x.avisos || []).map((a) => `<small class="aviso-linha">${icone("info")}${esc(a)}</small>`).join("")}</td>
     </tr>`;
   }).join("");
   const D = derivar();
@@ -169,6 +171,7 @@ function podeDesfazer(imp) {
 }
 function cartaoReversaoImportacao(){
   const imp=[...E.importacoes].sort((a,b)=>comparar(b.em,a.em))[0];if(!imp)return '';
+  if(E.indice.integridade===1)return '<p class="nota">Para corrigir uma importação rigorosa, utilize uma nova exportação integral e a conferência de saídas. Restaurar uma foto anterior poderia reativar peças já retiradas.</p>';
   const disponivel=podeDesfazer(imp);
   return `<section class="cartao reversao-importacao"><header class="cartao-topo"><div><h2>${icone('desfazer')}Desfazer última importação</h2><p>${fmtDataHora(imp.em)} · ${plural((imp.chaves||[]).length,'planilha','planilhas')}${imp.desfeito?' · já desfeita':''}</p></div><div class="cartao-acoes"><button class="btn" data-acao="desfazer" data-id="${esc(imp.id)}" ${!disponivel||UI.im.processando||UI.im.revertendo?'disabled':''}>${icone('desfazer')}${UI.im.revertendo?'Restaurando…':'Desfazer última importação'}</button></div></header><div class="cartao-corpo"><p class="nota">${imp.desfeito?'A última importação já foi revertida.':disponivel?'Restaura os saldos e as datas anteriores e remove cadastros criados por engano que não tenham outros registros a preservar.':'A versão anterior desta importação não está disponível para reversão.'}</p></div></section>`;
 }

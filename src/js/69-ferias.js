@@ -84,8 +84,9 @@ async function salvarFerias(f, versao = 0) {
     return { ...f, id, evento: crypto.randomUUID(), versao: versao + 1, atualizadoPor: identidadeAtual(), atualizadoEm: carimboServidor() };
   };
   if (Acesso.modo === 'firebase') await Acesso.fs.runTransaction(async tx => {
-    const ref = Acesso.fs.doc(caminho), snap = await tx.get(ref), d = criar(snap.exists ? snap.data() : null);
+    const ref = Acesso.fs.doc(caminho), controle=Acesso.fs.doc('cadastro/controle_pessoas'),[snap,rev]=await Promise.all([tx.get(ref),tx.get(controle)]),anterior=snap.exists?snap.data():null,d=criar(anterior);
     tx.set(ref,d); tx.set(Acesso.fs.doc(`historico_ferias/${d.evento}`),d);
+    if(assinaturaFonteImportacao(anterior)!==assinaturaFonteImportacao(d))tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
   });
   else {
     const d = criar(await Armazem.ler(caminho));
@@ -103,10 +104,10 @@ async function excluirCadastroFerias(f) {
     return {cadastroId:f.id,versao:atual.versao,por:identidadeAtual(),em:carimboServidor()};
   };
   if (Acesso.modo === 'firebase') await Acesso.fs.runTransaction(async tx => {
-    const ref = Acesso.fs.doc(caminho), snap = await tx.get(ref), atual = snap.exists ? snap.data() : null;
+    const ref = Acesso.fs.doc(caminho),controle=Acesso.fs.doc('cadastro/controle_pessoas'),[snap,rev]=await Promise.all([tx.get(ref),tx.get(controle)]),atual = snap.exists ? snap.data() : null;
     const registro = conferir(atual);
     tx.set(Acesso.fs.doc(`exclusoes_ferias/${atual.evento}`),registro);
-    tx.delete(ref);
+    tx.delete(ref);tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
   });
   else {
     const atual = await Armazem.ler(caminho), registro = conferir(atual);

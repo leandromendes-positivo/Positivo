@@ -1,7 +1,7 @@
 /* Extravio é um registro administrativo independente da foto das planilhas. */
 const UIextravio={busca:'',situacao:'ativos',desconto:'',regiao:'',tipoRetorno:'',pagina:1};
 function referenciaExtravio(i,tipo=i.tipo){
- const ref=tipo==='novas'?String(i.tipoEnvio||'SEM TIPO'):String(i.k||'').replace(/^rmdf-/,'');
+ const ref=i.ref?String(i.k||'').replace(/^rmdf-/,''):tipo==='novas'?String(i.tipoEnvio||'SEM TIPO'):String(i.k||'').replace(/^rmdf-/,'');
  return JSON.stringify([tipo,i.regiao,i.tid,i.mat,ref,i.episodio||'legado:'+String(i.desde||'')]);
 }
 function extravioAtual(i,tipo=i.tipo){

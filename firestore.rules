@@ -444,13 +444,39 @@ service cloud.firestore {
     }
     // Legado somente para leitura: autoria nova não pode ser adulterada por esse caminho.
     match /acompanhamento/{id} { allow read: if autorizado(); allow write: if false; }
+    match /conferencias_importacao/{id} {
+      allow read: if administrador();
+      allow create: if administrador() && request.resource.data.keys().hasOnly(['lote','data','itens'])
+        && request.resource.data.lote is string && dataValida(request.resource.data.data)
+        && request.resource.data.itens is list && request.resource.data.itens.size()>0
+        && getAfter(/databases/$(database)/documents/importacoes/$(request.resource.data.lote)).data.integridade == 1;
+      allow update, delete: if false;
+    }
+    match /decisoes_conferencia/{id} {
+      allow read: if administrador();
+      allow create: if administrador() && request.resource.data.keys().hasOnly(['doc','evento','destino','comprovante','dataBaixa','condicao','por','em'])
+        && request.resource.data.evento.id == id && request.resource.data.evento.status == 'pendente'
+        && get(/databases/$(database)/documents/conferencias_importacao/$(request.resource.data.doc)).data.itens.hasAny([request.resource.data.evento])
+        && request.resource.data.destino in ['devolvida','uso','rmdf','transferencia','extravio','divergencia']
+        && (request.resource.data.evento.motivo == 'saida' || request.resource.data.destino == 'divergencia')
+        && request.resource.data.comprovante is string && request.resource.data.comprovante.size()>0 && request.resource.data.comprovante.size()<=500
+        && dataValida(request.resource.data.dataBaixa) && request.resource.data.dataBaixa != ''
+        && porValido(request.resource.data.por) && request.resource.data.em == request.time;
+      allow update, delete: if false;
+    }
     match /{colecao}/{id} {
       allow read: if autorizado() && colecao in ['config','cadastro','dados','devolucoes','movimentos','historico','importacoes','resumo'];
       allow write: if administrador() && colecao in ['config','cadastro','dados','devolucoes','movimentos','historico','importacoes','resumo']
         && (request.method == 'delete' || !('regiao' in request.resource.data) || regiaoOperacional(request.resource.data.regiao))
         && (colecao != 'dados' || id != 'indice' || (request.resource.data.versao is int
           && getAfter(/databases/$(database)/documents/portal/controle).data.versao == request.resource.data.versao
-          && (!exists(/databases/$(database)/documents/dados/indice) || request.resource.data.versao == resource.data.get('versao',0) + 1)));
+          && (!exists(/databases/$(database)/documents/dados/indice) || request.resource.data.versao == resource.data.get('versao',0) + 1)
+          && ((!exists(/databases/$(database)/documents/seguranca/integridade_importacao) && (!exists(/databases/$(database)/documents/dados/indice) || resource.data.get('integridade',0) != 1))
+            || (request.resource.data.get('integridade',0) == 1
+                && request.resource.data.autorizados is map && request.resource.data.gruposBloqueados is map
+                && request.resource.data.loteRigoroso is string
+                && getAfter(/databases/$(database)/documents/importacoes/$(request.resource.data.loteRigoroso)).data.versaoIndice == request.resource.data.versao
+                && getAfter(/databases/$(database)/documents/importacoes/$(request.resource.data.loteRigoroso)).data.integridade == 1))));
     }
   }
 }

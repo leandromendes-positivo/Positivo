@@ -11,7 +11,7 @@ let indicePrevisoes = {rev:-1};
 function indicesPrevisoes() {
   if(indicePrevisoes.rev!==E.rev){
     const saidas=new Map();
-    for(const [origem,lista] of [['retornos',E.devolucoes],['novas',E.movimentos]])for(const s of lista){const tipo=origem==='novas'?'novas':s.tipo||'usadas';const k=[tipo,s.tid,s.regiao,tipo==='novas'&&!s.ref?s.mat:s.k].join('|');if(!saidas.has(k))saidas.set(k,[]);saidas.get(k).push(s);}
+    for(const [origem,lista] of [['retornos',E.devolucoes],['novas',E.movimentos]])for(const s of lista){const tipo=origem==='novas'?'novas':s.tipo||'usadas';const k=[tipo,s.tid,s.regiao,tipo==='novas'?(s.ref?s.pecaK||s.k:s.mat):s.k].join('|');if(!saidas.has(k))saidas.set(k,[]);saidas.get(k).push(s);}
     indicePrevisoes={rev:E.rev,agendas:new Map(E.agendamentos.map(a=>[a.peca,a])),saidas};
   }
   return indicePrevisoes;
@@ -19,7 +19,7 @@ function indicesPrevisoes() {
 function quantidadeSaidaDesde(i, referencia) {
   if (!referencia?.dataReferencia) return 0;
   const saidas = indicesPrevisoes().saidas.get([i.tipo,i.tid,i.regiao,i.tipo==='novas'&&!i.ref?i.mat:i.k].join('|')) || [];
-  return somar(saidas.filter(s => s.tid === i.tid && s.regiao === i.regiao && (i.tipo === 'novas' && !i.ref ? s.mat === i.mat : s.k === i.k)
+  return somar(saidas.filter(s => s.tid === i.tid && s.regiao === i.regiao && (i.tipo === 'novas' && !i.ref ? s.mat === i.mat : (s.pecaK||s.k) === i.k)
     && s.em?.slice(0,10) >= referencia.dataReferencia && !(referencia.lotesReferencia || []).includes(s.lote)), s=>s.qtd);
 }
 function previsaoDaPeca(i) {
@@ -34,13 +34,13 @@ function novasParaCobranca(t) {
   return [...agrupar(t.novasLinhas, i=>i.ref?i.k:[i.regiao,i.mat].join('|')).values()].map(grupo=>{
     const maisAntiga = grupo.reduce((a,b)=>a.dias>=b.dias?a:b);
     const i = {...maisAntiga, tipo:'novas', qtd:somar(grupo,i=>i.qtd), dias:Math.max(...grupo.map(i=>i.dias)), nome:t.nome, tipoTec:t.tipo, prazo:t.prazoNovas,
-      chavesAntigas:grupo.map(n=>`nova-${hash36(n.tid+'|'+n.mat+'|'+(n.tipoEnvio||''))}`), tiposEnvio:[...new Set(grupo.map(i=>i.tipoEnvio))].join(', '), alerta:Math.max(0,t.prazoNovas-(t.prazo-t.alerta))};
+      chavesAntigas:maisAntiga.ref?[]:grupo.map(n=>`nova-${hash36(n.tid+'|'+n.mat+'|'+(n.tipoEnvio||''))}`), tiposEnvio:[...new Set(grupo.map(i=>i.tipoEnvio))].join(', '), alerta:Math.max(0,t.prazoNovas-(t.prazo-t.alerta))};
     i.k=chaveNovaCobranca(i); Object.assign(i,previsaoDaPeca(i));
     i.status=statusUsada(i.dias,i.qtdPrevista===i.qtd?i.previsao:'',{prazo:i.prazo,alerta:i.alerta},hojeISO());
     i.atraso=Math.max(0,i.dias-i.prazo);i.atrasada=i.atraso>0;
     i.ultimaCobranca=E.acomp[i.tid]?.itens?.[i.k]?.uc || '';
     return i;
-  });
+  }).filter(i=>typeof pecaCobravelRigorosa!=='function'||pecaCobravelRigorosa(i));
 }
 function pecasCobranca(t, tipo = 'usadas') {
   return [...(['usadas','retornos','todas'].includes(tipo) ? t.usadas : []), ...(['rmdf','retornos','todas'].includes(tipo) ? t.rmdf || [] : []), ...(['novas','todas'].includes(tipo) ? novasParaCobranca(t) : [])].filter(i=>typeof pecaCobravelRigorosa!=='function'||pecaCobravelRigorosa(i));

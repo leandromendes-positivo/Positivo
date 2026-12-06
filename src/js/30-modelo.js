@@ -132,7 +132,7 @@ async function carregarHistoricos(versao = E.indice.versao || 0) {
 function decodificarDevolucao(l, doc) {
   const tipo = l[15] === 'rmdf' ? 'rmdf' : 'usadas';
   return { k: tipo === 'rmdf' ? chavePecaRmdf(l[0]) : l[0], tipo, tid: l[1], mat: l[2], chamado: l[3], dataFT: l[4], qtd: l[5], em: l[6], dias: l[7], regiao: l[8], lote: l[9], doc,
-    qtdUso: l[10] || null, prazo: l[11] || null, desde: l[12] || "", nf: l[13] || "", remessa: l[14] || "" };
+    qtdUso: l[10] || null, prazo: l[11] || null, desde: l[12] || "", nf: l[13] || "", remessa: l[14] || "", ...(l[16]||{}) };
 }
 
 async function carregarTudo() {
@@ -145,13 +145,16 @@ async function carregarTudo() {
   E.status = "carregando";
   mudou();
   try {
-    const [config, indice, catalogo, cadastro, acomp] = await Promise.all([
+    const [config, indice, catalogo, cadastro, acomp, controlePessoas, integridade] = await Promise.all([
       Armazem.ler("config/geral"),
       Armazem.ler("dados/indice"),
       Armazem.ler("dados/catalogo"),
       Armazem.ler("cadastro/tecnicos"),
       Armazem.consultar("acompanhamento"),
+      Armazem.ler("cadastro/controle_pessoas"),
+      Armazem.ler("seguranca/integridade_importacao"),
     ]);
+    E.revisaoCadastro=controlePessoas?.revisao||0; E.integridadeObrigatoria=integridade?.versao===1;
     E.existe = { config: !!config, indice: !!indice, catalogo: !!catalogo, cadastro: !!cadastro };
     E.config = { ...PADROES, ...(config || {}) };
     E.indice = { arquivos: {}, anterior: {}, ...(indice || {}) };
@@ -182,6 +185,7 @@ function assinarMudancas() {
   E.ouvintes = [];
   if (!Armazem.online || perfilTecnico()) return;
   E.ouvintes.push(Armazem.ouvirColecao("ferias", docs => { E.ferias = docs; mudou(); }));
+  E.ouvintes.push(Armazem.ouvirDoc("cadastro/controle_pessoas",d=>{E.revisaoCadastro=d?.revisao||0;mudou();}));
   if (typeof assinarPessoasPrivadas === 'function') assinarPessoasPrivadas();
   if (typeof assinarExtravios === 'function') assinarExtravios();
   let versaoSolicitada = E.indice.versao || 0, sincronizacaoAtiva=true;
@@ -640,7 +644,8 @@ async function definirObs(item, texto) {
   await carregarAcompanhamento(); mudou();
 }
 
-async function registrarCobranca(tid, { canal, previsao, obs, itens, tipo = 'usadas' }) {
+async function registrarCobranca(tid, { canal, previsao, obs, itens, tipo = 'usadas', versaoEstoque=E.indice.versao||0 }) {
+  if(typeof verificarCobrancaNoServidor==='function')await verificarCobrancaNoServidor(tid,itens,versaoEstoque);
   if (!['novas','usadas','rmdf','mistas'].includes(tipo)) throw new Error('Tipo de cobrança inválido.');
   if (previsao) throw Object.assign(new Error('Registre a resposta por e-mail em Confirmar previsão, selecionando as peças.'), {amigavel:true});
   const detalhes=itens.map(i=>({k:i.k || chaveNovaCobranca(i),tipo:['novas','usadas','rmdf'].includes(i.tipo)?i.tipo:tipo==='novas'?'novas':tipo==='rmdf'?'rmdf':'usadas',mat:String(i.mat),qtd:i.qtd}));

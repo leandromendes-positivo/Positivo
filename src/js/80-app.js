@@ -369,6 +369,9 @@ const ACOES = {
   'reativar-tecnico': el=>modalExcluirTecnico(el.dataset.tid,true),
   "aba-ficha": (el) => { UI.ficha.aba = el.dataset.aba; UI.ficha.pagina = 1; renderizar(true); },
   "tentar-importar": () => executarImportacao(),
+  "conferencia-recarregar": ()=>carregarConferenciasRigorosas(true),
+  "conferencia-resolver": el=>modalConferenciaRigorosa(el.dataset.doc,el.dataset.id),
+  "conferencia-pagina": el=>{UIConferencias.pagina=Math.max(1,UIConferencias.pagina+Number(el.dataset.delta));renderizar(true);},
   "limpar-fila": () => { UI.im.fila = []; UI.im.erro=null; renderizar(true); },
   "remover-arquivo-fila": el=>{UI.im.fila.splice(Number(el.dataset.n),1);UI.im.erro=null;renderizar(true);},
   desfazer: async (el) => {
@@ -430,6 +433,8 @@ const MUDANCAS = {
   'relatorios-situacao': el=>alterarSituacaoRelatorios(el.value),
   "regiao-tc": (el) => { UI.tc.regiao = el.value; renderizar(true); },
   "sem-dados-tc": (el) => { UI.tc.mostrarSemDados = el.checked; renderizar(true); },
+  "data-relatorio-rigoroso": el=>{UI.im.dataRelatorio=el.value;},
+  "conferencia-status": el=>{UIConferencias.status=el.value;UIConferencias.pagina=1;renderizar(true);},
   "fila-regiao": (el) => { const it = UI.im.fila[+el.dataset.n]; if (it) { it.regiao = el.value; renderizar(true); } },
   "fila-tipo": (el) => { const it = UI.im.fila[+el.dataset.n]; if (it) { it.tipo = el.value; renderizar(true); } },
 };

@@ -8,10 +8,13 @@ const ppImportacao=v=>/(^|[^A-Z0-9])P\.?P\.?([^A-Z0-9]|$)/.test(String(v||'').to
 const docImportacao=v=>textoIdentidadeImportacao(v).replace(/^(?:[-–—]+|N\/A|NULL|UNDEFINED)$/i,'');
 const chamadoImportacao=v=>{const d=docImportacao(v);return d&&d!=='0'?d:'';};
 const assinaturaImportacaoRigorosa=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof v==='string'?v:JSON.stringify(v)))),b=>b.toString(16).padStart(2,'0')).join('');
+function assinaturaFonteImportacao(p){
+ return JSON.stringify([p?.matricula||'',p?.nome||'',p?.regiao||'',p?.area||'',p?.ativo??null,p?.arquivado??null,p?.ciclo||'']);
+}
 function pessoasAutorizadasImportacao(pessoas,ferias){
  const mapa=new Map();
  // Os ciclos legados só autorizam quem foi explicitamente cadastrado como técnico.
- for(const f of [...(ferias||[])].sort((a,b)=>String(a.ciclo||'').localeCompare(String(b.ciclo||'')))){
+ for(const f of [...(ferias||[])].sort((a,b)=>Number(!!b.arquivado)-Number(!!a.arquivado)||String(a.ciclo||'').localeCompare(String(b.ciclo||'')))){
   const m=String(f.matricula||'').trim().toUpperCase();
   if(m)mapa.set(m,{matricula:m,nome:f.nome,regiao:String(f.regiao||'').split(' ')[0].toUpperCase(),area:f.area||'',ativo:!f.arquivado});
  }
@@ -109,9 +112,10 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
   if(candidato)vistos.add(candidato);
   const historico=revisoes.filter(r=>r.ref===i.ref&&r.motivo==='saida');
   if((!ant&&historico.length)||(ant&&i.qtd>ant.qtd&&historico.length))reentradas.push({tecnico:i.tecNome,regiao:R,tipo,mat:i.mat,chamado:i.chamado,nf:i.nf,remessa:i.remessa,qtd:i.qtd,antes:ant?.qtd||0});
-  const episodio=ant?.episodio||lote;
-  const k=ant?.k||'p-'+i.idRef+'-'+episodio;
-  const linha={k,ref:i.ref,idRef:i.idRef,episodio,tid:i.tid,matricula:i.matricula,regiao:R,mat:i.mat,nf:i.nf,remessa:i.remessa,chamado:i.chamado,desde:ant?.desde||candidato?.desde||hoje,qtd:i.qtd,
+  const continua=ant&&i.qtd<=ant.qtd;
+  const episodio=continua?ant.episodio||lote:lote;
+  const k=continua?ant.k:'p-'+i.idRef+'-'+episodio;
+  const linha={k,ref:i.ref,idRef:i.idRef,episodio,tid:i.tid,matricula:i.matricula,regiao:R,mat:i.mat,nf:i.nf,remessa:i.remessa,chamado:i.chamado,desde:continua?ant.desde:candidato?.desde||hoje,qtd:i.qtd,
     ...(tipo==='novas'?{tipoEnvio:i.tipoEnvio,linhas:1}:{dataFT:i.dataFT||null,matSol:i.matSol||'',qtdUso:Math.max(i.qtd,ant?.qtdUso||0)})};
   // Perdas legadas ou não atribuíveis a uma referência exata bloqueiam cobrança; nunca redistribuir a perda.
   const perdidas=ativosExtravios.filter(p=>p.tid===i.tid&&p.regiao===R&&p.mat===i.mat&&p.tipo===tipo);
@@ -127,7 +131,8 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
  return {linhas:novas,devolvidas:[],movimentos:[],conferencias,reentradas,resumo:{entradas,mantidos:novas.length-entradas,alterados:novas.filter(i=>porRef.has(i.ref)&&porRef.get(i.ref).qtd!==i.qtd).length,saidas:conferencias.filter(i=>i.motivo==='saida').length,saidasQtd:0,saidasDevolvidasQtd:0,saidasConferenciaQtd:somar(conferencias.filter(i=>i.motivo==='saida'),i=>i.qtd),qtd:somar(novas,i=>i.qtd),itens:novas.length,ignoradas:lido.ignoradosRigorosos.length,qtdIgnorada:somar(lido.ignoradosRigorosos,i=>i.qtd)}};
 }
 function pecaCobravelRigorosa(i){
- if(E.indice?.integridade!==1)return true;
+ if(E.indice?.integridade!==1)return !E.integridadeObrigatoria;
+ if((E.revisaoCadastro||0)!==(E.indice.revisaoCadastro||0)||E.cadastro?.[i.tid]?.excluido)return false;
  if(!filtroPecaRigorosa(i,i.tipo||'usadas')||i.bloqueioCobranca)return false;
  if(typeof extravioAtual==='function'&&podeAdministrar()&&extravioAtual(i,i.tipo)?.ativo)return false;
  return true;
@@ -136,11 +141,25 @@ function assinaturaCobrancaRigorosa(tid,itens){
  return JSON.stringify([E.indice.versao||0,tid,itens.map(i=>[i.tipo||'usadas',i.k,i.ref||'',i.qtd]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])))]);
 }
 function validarCobrancaAtualRigorosa(tid,itens,versao){
- if(E.indice?.integridade!==1)return true;
+ if(E.indice?.integridade!==1){if(E.integridadeObrigatoria)throw new Error('Valide as planilhas atuais antes de cobrar.');return true;}
+ if((E.revisaoCadastro||0)!==(E.indice.revisaoCadastro||0))throw new Error('A relação de técnicos mudou. Importe novamente as fotos atuais antes de cobrar.');
  if(E.indice.versao!==versao)throw new Error('O estoque foi atualizado após abrir a cobrança. Feche e gere novamente.');
  const t=derivar().mapa.get(tid),atuais=t?pecasCobranca(t,'todas'):[];
  for(const i of itens){const atual=atuais.find(x=>x.k===i.k&&x.tipo===(i.tipo||'usadas')&&x.tid===tid);
   if(!atual||!pecaCobravelRigorosa(atual)||i.qtd>atual.qtd||i.ref!==atual.ref)throw new Error('Uma peça não está mais no saldo atual ou está bloqueada. Gere a cobrança novamente.');
  }
  return true;
+}
+
+async function verificarCobrancaNoServidor(tid,itens,versao){
+ validarCobrancaAtualRigorosa(tid,itens,versao);
+ if(Acesso.modo!=='firebase')return true;
+ const [indice,rev]=await Promise.all([Armazem.ler('dados/indice',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);
+ if((indice?.versao||0)!==versao||(indice?.integridade===1&&(rev?.revisao||0)!==(indice.revisaoCadastro||0)))throw new Error('O estoque ou a relação de técnicos mudou no servidor. Gere uma nova cobrança.');
+ // Também recusa itens que saíram ou deixaram de estar autorizados no índice oficial.
+ for(const i of itens)if(indice?.integridade===1&&!filtroPecaRigorosa(i,i.tipo||'usadas',indice))throw new Error('Uma peça não está mais autorizada para cobrança.');
+ return true;
+}
+function mesclarIndiceRigoroso(anterior,indice){
+ return {...anterior,...indice,arquivos:{...(anterior?.arquivos||{}),...indice.arquivos},anterior:{...(anterior?.anterior||{}),...indice.anterior},reversivel:{...(anterior?.reversivel||{}),...indice.reversivel}};
 }

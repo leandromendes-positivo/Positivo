@@ -167,7 +167,11 @@ async function salvarPessoa(p,versao){
  validarPessoa(p);
  const caminho='pessoas/'+p.matricula;
  const criar=anterior=>{if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');return {...p,...(!Object.hasOwn(p,'telegram')&&anterior&&Object.hasOwn(anterior,'telegram')?{telegram:anterior.telegram}:{}),versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};};
- if(Acesso.modo==='firebase')await Acesso.fs.runTransaction(async tx=>{const ref=Acesso.fs.doc(caminho),snap=await tx.get(ref);tx.set(ref,criar(snap.exists?snap.data():null));});
+ if(Acesso.modo==='firebase')await Acesso.fs.runTransaction(async tx=>{
+  const ref=Acesso.fs.doc(caminho),controle=Acesso.fs.doc('cadastro/controle_pessoas'),[snap,rev]=await Promise.all([tx.get(ref),tx.get(controle)]),anterior=snap.exists?snap.data():null,d=criar(anterior);
+  tx.set(ref,d);
+  if(assinaturaFonteImportacao(anterior)!==assinaturaFonteImportacao(d))tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
+ });
  else await Armazem.gravar(caminho,criar(await Armazem.ler(caminho)));
  await carregarPessoasPrivadas();mudou();
 }

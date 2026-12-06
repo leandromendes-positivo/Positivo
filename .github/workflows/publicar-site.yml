@@ -95,6 +95,7 @@ jobs:
           npm --prefix cloudflare run check
       - name: Testar separação dos estoques
         run: |
+          node testes/importacao-rigorosa.mjs
           node testes/portal-projecao.mjs
           node testes/reversao-importacao.mjs
           node testes/lembretes-ferias.mjs

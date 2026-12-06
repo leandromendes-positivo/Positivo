@@ -21,9 +21,16 @@ async function abrir(email){
 try{
  const admin=await abrir('teste@exemplo.com');
  await admin.evaluate(async()=>{
-  const item=(regiao,tipo,mat,qtd)=>({tipo,regiao,nome:`${regiao}-${tipo}.csv`,hash:mat,linhasLidas:1,avisos:[],itens:[{tecNome:'ANA PORTAL',tecChave:'ANA PORTAL',mat,desc:`Peça ${mat}`,qtd,nf:'NF1',remessa:'REM1',chamado:'CH1',dataFT:'2026-10-19',qtdUso:qtd,tipoEnvio:'BACKUP'}]});
-  await importarLote([item('PR','usadas','USADA-PR',2),item('PR','novas','NOVA-PR',5),item('SC','usadas','SEGREDO-SC',9)]);
-  if(!opcoesVinculoTecnico().some(t=>t.id==='SC--ANA_PORTAL'))throw new Error('O estoque da segunda UF precisa estar disponível para vínculo explícito.');
+  const pessoa={area:'tecnico',localidade:'',ativo:true,nascimento:'',admissao:'',email:'',telefone:'',telegram:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:''};
+  await salvarPessoa({...pessoa,nome:'ANA PORTAL',matricula:'FICHA-EQ',regiao:'PR'});
+  await salvarPessoa({...pessoa,nome:'BIA PORTAL',matricula:'FICHA-BIA',regiao:'SC'});
+  window.__importarRigoroso=lidos=>importarLote(lidos,()=>{},{dataRelatorio:hojeISO(),confirmarIntegridade:()=>true,confirmarReentrada:()=>true});
+  window.__itemPortal=(regiao,tipo,mat,qtd,versao=1)=>({tipo,regiao,nome:`${regiao}-${tipo}.csv`,hash:mat+'-'+versao,linhasLidas:1,avisos:[],itens:[{tecNome:regiao==='SC'?'BIA PORTAL':'ANA PORTAL',tecChave:regiao==='SC'?'BIA PORTAL':'ANA PORTAL',mat,desc:`Peça ${mat}`,qtd,nf:'NF'+versao,remessa:'REM'+versao,chamado:'100'+versao,dataFT:'2026-10-19 10:00',qtdUso:qtd,tipoEnvio:tipo==='novas'?'BACKUP':''}]});
+  const u=__itemPortal('PR','usadas','USADA-PR',2);
+  for(const nome of ['CADASTRO ERRADO','123456'])u.itens.push({...u.itens[0],tecNome:nome,tecChave:nome,mat:'FORA-'+nome});u.linhasLidas=3;
+  const r=await __importarRigoroso([u,__itemPortal('PR','novas','NOVA-PR',5),__itemPortal('SC','usadas','SEGREDO-SC',9)]);
+  if(r.resultados.find(i=>i.tipo==='usadas'&&i.regiao==='PR').ignoradas!==2||E.cadastro.CADASTRO_ERRADO||E.usadas.length!==2)throw new Error('Filtro de autorização não funcionou.');
+  if(!opcoesVinculoTecnico().some(t=>t.id==='SC--BIA_PORTAL'))throw new Error('O estoque da segunda UF precisa estar disponível para vínculo explícito.');
   irPara('usuarios');
  });
  // Equipamentos ficam em aba própria e persistem no banco sem misturar estoque.
@@ -52,10 +59,9 @@ try{
  const copias=await admin.evaluate(()=>window.__equipCopias);
  assert.equal(copias[0],'0012912');assert.match(copias[1],/Capacidade de armazenamento: 512 GB/);assert.doesNotMatch(copias[1],/CELULAR CORPORATIVO/);assert.match(copias[2],/000123XYZ/);assert.match(copias[3],/NOTEBOOK CORPORATIVO/);assert.match(copias[3],/CELULAR CORPORATIVO/);
  // Contato Telegram opcional, persistente e disponível no Matchcode da ficha.
- await admin.evaluate(()=>modalPessoa());
+ await admin.evaluate(()=>modalPessoa(pessoasEquipe().find(p=>p.matricula==='FICHA-EQ')));
  const pessoaForm=admin.locator('.pessoas-form');
  await pessoaForm.locator('[name="nome"]').fill('ANA PORTAL');
- await pessoaForm.locator('[name="matricula"]').fill('FICHA-EQ');
  await pessoaForm.locator('[name="regiao"]').selectOption('PR');
  await pessoaForm.locator('[name="area"]').selectOption('tecnico');
  await pessoaForm.locator('[name="telegram"]').fill('tecnico_teste');
@@ -112,7 +118,7 @@ try{
  assert.equal(await tec.locator('[data-nav="importar"]').count(),0);assert.match(await tec.locator('#conteudo').innerText(),/USADA-PR/);assert.doesNotMatch(await tec.locator('#conteudo').innerText(),/SEGREDO-SC/);
  const negados=await tec.evaluate(async()=>{
   const respostas=[];for(const p of ['dados/indice','cadastro/tecnicos','usuarios/teste@exemplo.com']){try{await Acesso.fs.doc(p).get({source:'server'});respostas.push(false);}catch(e){respostas.push(e.code==='permission-denied');}}
-  try{await Acesso.fs.collection(`saldos_tecnicos/SC--ANA_PORTAL/geracoes/${PortalTecnico.controle.geracao}/pecas`).get({source:'server'});respostas.push(false);}catch(e){respostas.push(e.code==='permission-denied');}
+  try{await Acesso.fs.collection(`saldos_tecnicos/SC--BIA_PORTAL/geracoes/${PortalTecnico.controle.geracao}/pecas`).get({source:'server'});respostas.push(false);}catch(e){respostas.push(e.code==='permission-denied');}
   return respostas;
  });assert.deepEqual(negados,[true,true,true,true]);
  const nova=await tec.evaluate(()=>PortalTecnico.pecas.find(p=>p.tipo==='novas').id);await tec.locator(`[data-peca="${nova}"]`).click();
@@ -123,18 +129,21 @@ try{
  await admin.evaluate(()=>irPara('respostas-tecnicos'));await admin.waitForFunction(()=>RespostasTecnicos.eventos.some(d=>d.protocolo==='RMDF-123'));await admin.locator('#conteudo .portal-historico').waitFor();assert.match(await admin.locator('#conteudo').innerText(),/ana@empresa.com/);
  await tec.locator('[data-acao="portal-historico"]').click();await tec.locator('.modal').waitFor();assert.match(await tec.locator('.modal').innerText(),/RMDF-123/);await tec.locator('.modal [data-fechar]').first().click();
  // Esvaziar uma UF elimina o saldo publicado dela, sem copiar o saldo de outra UF.
- await admin.evaluate(async()=>{window.__zerarPortal=await importarLote(['usadas','novas'].map(tipo=>({tipo,regiao:'PR',nome:`PR-${tipo}.csv`,hash:'vazio-'+tipo,linhasLidas:0,avisos:[],itens:[]})));});
+ await admin.evaluate(async()=>{window.__zerarPortal=await __importarRigoroso(['usadas','novas'].map(tipo=>({tipo,regiao:'PR',nome:`PR-${tipo}.csv`,hash:'vazio-'+tipo,linhasLidas:0,avisos:[],itens:[]})));});
  await tec.waitForFunction(()=>E.status==='pronto'&&PortalTecnico.pecas.length===0);assert.doesNotMatch(await tec.locator('#conteudo').innerText(),/SEGREDO-SC/);
- await admin.evaluate(async()=>desfazerImportacao(E.importacoes.find(i=>i.id===window.__zerarPortal.lote)));
- await tec.waitForFunction(()=>E.status==='pronto'&&PortalTecnico.pecas.length===2);await tec.getByText('Relatório anterior: confira novamente o saldo.',{exact:true}).first().waitFor();assert.match(await tec.locator('#conteudo').innerText(),/Relatório anterior/);
- // A reversão publicada também limpa os cadastros do lote no Firestore real do emulador.
+ const antiga=await admin.evaluate(async()=>{try{await __importarRigoroso([__itemPortal('PR','usadas','USADA-PR',2)]);return '';}catch(e){return e.message;}});assert.match(antiga,/Relatório já substituído/);
+ const conferidas=await admin.evaluate(async()=>{
+  const docs=await Armazem.consultar('conferencias_importacao',{servidor:true}),d=docs.find(d=>d.itens.some(i=>i.mat==='USADA-PR'&&i.motivo==='saida')),i=d.itens.find(i=>i.mat==='USADA-PR');
+  if(E.devolucoes.some(x=>x.mat==='USADA-PR'))throw new Error('Baixa presumida indevida');
+  const decisao={destino:'devolvida',comprovante:'NF DEV-001 - recebimento confirmado',dataBaixa:hojeISO(),condicao:''};
+  await salvarDecisaoConferencia(d.id,i.id,decisao);
+  let duplicada=false;try{await salvarDecisaoConferencia(d.id,i.id,decisao);}catch{duplicada=true;}
+  return [duplicada,E.devolucoes.filter(x=>x.mat==='USADA-PR').reduce((s,x)=>s+x.qtd,0)];
+ });assert.deepEqual(conferidas,[true,2]);
  await admin.evaluate(async()=>{
-  await importarLote([{tipo:'novas',regiao:'PR',nome:'PR Novas.csv',hash:crypto.randomUUID(),linhasLidas:2,avisos:[],itens:['ANA PORTAL','CADASTRO ERRADO'].map(nome=>({tecNome:nome,tecChave:nome,mat:'NOVA-PR',desc:'Descrição incorreta',qtd:5,tipoEnvio:'BACKUP'}))}]);irPara('importar');
+  await __importarRigoroso([__itemPortal('PR','usadas','USADA-PR',2,2),__itemPortal('PR','novas','NOVA-PR',5,2)]);irPara('importar');
  });
- await admin.getByRole('button',{name:'Desfazer última importação',exact:true}).click();await admin.locator('.modal [data-ok]').click();
- await admin.waitForFunction(()=>!UI.im.revertendo&&!E.cadastro.CADASTRO_ERRADO);
  assert.deepEqual(await admin.evaluate(()=>[E.catalogo['NOVA-PR'],E.novas.length,E.usadas.length]),['Peça NOVA-PR',1,2]);
- assert.equal(await admin.getByRole('button',{name:'Desfazer última importação',exact:true}).isDisabled(),true);
  await tec.waitForFunction(()=>E.status==='pronto'&&PortalTecnico.pecas.length===2);
  // Excluir o cadastro usa uma transação para guardar o nome e desativar o acesso vinculado.
  await admin.evaluate(()=>irPara('tecnicos'));await admin.locator('[data-acao="editar-tecnico"][data-tid="ANA_PORTAL"][title="Editar cadastro"]').click();await admin.locator('.tecnico-situacao-admin summary').click();await admin.locator('[data-acao="excluir-tecnico"][data-tid="ANA_PORTAL"]').click();await admin.locator('.modal [data-ok]').click();

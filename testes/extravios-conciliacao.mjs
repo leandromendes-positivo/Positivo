@@ -49,3 +49,13 @@ for(const tipoRetorno of ['novas','usadas','rmdf']){
 ctx.validarEncerramentoExtravio({...ativo,ativo:false,encerramento:'cancelado',observacao:'Marcação indevida'},ativo);
 assert.equal(ctx.extravioEncontrado({ativo:false}),false);
 console.log('Recuperações: datas, classificação nova/usada/RMDF, encerramento indevido e compatibilidade legada passaram.');
+
+const descontada={desconto:'sim',dataDesconto:'2026-12-05'};
+ctx.validarDataDescontoExtravio(descontada,null);
+assert.throws(()=>ctx.validarDataDescontoExtravio({desconto:'sim',dataDesconto:''},{desconto:'nao'}),/data em que o desconto/);
+assert.throws(()=>ctx.validarDataDescontoExtravio({...descontada,dataDesconto:'2026-12-07'},null),/data válida/);
+assert.throws(()=>ctx.validarDataDescontoExtravio({desconto:'nao',dataDesconto:'2026-12-05'},descontada),/somente quando/);
+assert.throws(()=>ctx.validarDataDescontoExtravio({desconto:'sim',dataDesconto:''},descontada),/data em que o desconto/);
+ctx.validarDataDescontoExtravio({desconto:'sim',dataDesconto:''},{desconto:'sim'});
+ctx.validarDataDescontoExtravio({desconto:'nao',dataDesconto:''},descontada);
+console.log('Data do desconto: validação, obrigatoriedade em novos descontos, correções e legado passaram.');

@@ -64,21 +64,26 @@ try{
  await p.setViewportSize({width:1440,height:1000});await p.locator('[data-acao="relatorios-limpar"]').click();assert.equal(await seletor.inputValue(),'ativos');
  await p.evaluate(()=>irPara('tecnicos'));
  const busca=p.locator('[data-digitar="busca-tc"]');await busca.fill('Carla');
- await p.locator('[data-acao="excluir-tecnico"][data-tid="ZERO"]').waitFor();
+ await p.locator('[data-acao="tecnico"][data-tid="ZERO"]').waitFor();
  assert.equal(await p.evaluate(()=>UI.tc.mostrarSemDados),false,'buscar também encontra técnicos ativos sem peças');
- await busca.fill('');await p.locator('[data-acao="excluir-tecnico"][data-tid="ANA"]').waitFor();
- const botao=p.locator('[data-acao="excluir-tecnico"][data-tid="ANA"]');
+ assert.equal(await p.locator('[data-acao="excluir-tecnico"]').count(),0,'a lista não expõe ações destrutivas');
+ await busca.fill('');await p.locator('[data-acao="tecnico"][data-tid="ANA"]').waitFor();
+ await p.locator('[data-acao="editar-tecnico"][title="Editar cadastro"][data-tid="ANA"]').click();
+ const detalhes=p.locator('.tecnico-situacao-admin'),botao=p.locator('[data-acao="excluir-tecnico"][data-tid="ANA"]');
+ assert.equal(await detalhes.evaluate(el=>el.open),false);assert.equal(await botao.isVisible(),false);
+ await detalhes.locator('summary').click();
  for(const tema of ['light','dark'])for(const width of [1440,390]){
   await p.setViewportSize({width,height:1000});await p.evaluate(t=>document.documentElement.dataset.theme=t,tema);await botao.scrollIntoViewIfNeeded();
-  assert.equal((await botao.innerText()).trim(),'Excluir');assert.equal(await botao.locator('svg path').count(),1);
+  assert.equal((await botao.innerText()).trim(),'Excluir da relação');assert.equal(await botao.locator('svg path').count(),1);
   await botao.hover();const estilo=await botao.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {largura:r.width,altura:r.height,dentro:r.left>=0&&r.right<=innerWidth,sombra:s.boxShadow};});
-  assert.ok(estilo.largura<140&&estilo.altura<=44&&estilo.dentro);assert.equal(estilo.sombra,'none');
+  assert.ok(estilo.largura<250&&estilo.altura<=48&&estilo.dentro);assert.equal(estilo.sombra,'none');
   await botao.screenshot({path:`${pasta}/botao-${tema}-${width}.png`});
-  await p.locator('[data-acao="tecnico"][data-tid="ANA"]').focus();await p.keyboard.press('Tab');
+  await detalhes.locator('summary').focus();await p.keyboard.press('Tab');
   const foco=await botao.evaluate(el=>({ativo:el===document.activeElement,largura:getComputedStyle(el).outlineWidth,cor:getComputedStyle(el).outlineColor,texto:getComputedStyle(el).color,sombra:getComputedStyle(el).boxShadow}));
   assert.equal(foco.ativo,true);assert.equal(foco.largura,'2px');assert.equal(foco.cor,foco.texto);assert.equal(foco.sombra,'none');
  }
- await botao.click();await p.locator('.modal [data-fechar]').first().click();assert.notEqual(await p.evaluate(()=>E.cadastro.ANA.excluido),true,'cancelar continua preservando o cadastro');
+ await botao.click();await p.locator('.modal-fundo').last().locator('[data-fechar]').first().click();assert.notEqual(await p.evaluate(()=>E.cadastro.ANA.excluido),true,'cancelar continua preservando o cadastro');
+ await p.locator('.modal-fundo').last().locator('[data-fechar]').first().click();
  assert.deepEqual(erros,[]);
  console.log('Relatórios por situação: ativos por padrão, excluídos com/sem estoque, histórico por período, totais/gráficos/seletores/PDFs/Excel coerentes, limpeza de filtros, acervo preservado e botão compacto com foco acessível nos dois temas passaram.');
 }finally{await browser.close();}

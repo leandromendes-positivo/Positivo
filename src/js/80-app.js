@@ -23,7 +23,7 @@ const PAGINAS = {
   usadas: { titulo: "Peças usadas", icone: "retorno", render: renderUsadas },
   consulta: { titulo: "Consulta de peças", nav: "Consulta avançada", icone: "busca", render: renderConsulta },
   inventario: { titulo: "Histórico de inventário", icone: "caixa", render: renderInventario },
-  extravios: { admin:true, titulo: "Peças perdidas", icone: "alerta", render: renderExtravios, depois: prepararExtravios },
+  extravios: { admin:true, titulo: "Peças extraviadas", icone: "alerta", render: renderExtravios, depois: prepararExtravios },
   rmdf: { titulo: 'Peças RMDF', icone: 'retorno', render: renderRmdf },
   estoque: { titulo: "Estoque de novas", icone: "caixa", render: renderEstoque },
   tecnicos: { titulo: "Técnicos", icone: "pessoas", render: renderTecnicos },

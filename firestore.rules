@@ -284,7 +284,7 @@ service cloud.firestore {
     // O extravio não altera a foto de estoque; revisões ficam em acervo imutável.
     function extravioValido(d,id) {
       return d.keys().hasAll(['id','referencia','tipo','tid','regiao','mat','nome','descricao','qtdOrigem','nf','remessa','chamado','desde','episodio','ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em'])
-        && d.keys().hasOnly(['id','referencia','tipo','tid','regiao','mat','nome','descricao','qtdOrigem','nf','remessa','chamado','desde','episodio','ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em','dataComunicacao','encerramento','tipoRetorno','dataEncontrada'])
+        && d.keys().hasOnly(['id','referencia','tipo','tid','regiao','mat','nome','descricao','qtdOrigem','nf','remessa','chamado','desde','episodio','ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em','dataComunicacao','encerramento','tipoRetorno','dataEncontrada','dataDesconto'])
         && d.id == id && id.matches('^[0-9a-f]{64}$')
         && d.referencia is string && d.referencia.size() > 0 && d.referencia.size() <= 1500
         && d.tipo in ['novas','usadas','rmdf'] && d.regiao in ['PR','SC','RS']
@@ -298,6 +298,8 @@ service cloud.firestore {
         && d.observacao is string && d.observacao.size() <= 500 && (d.ativo || d.observacao.size() > 0)
         && d.versao is int && d.evento is string && d.evento.matches('^[a-f0-9-]{36}$')
         && dataValida(d.get('dataComunicacao','')) && dataValida(d.get('dataEncontrada',''))
+        && dataValida(d.get('dataDesconto',''))
+        && (d.desconto == 'sim' || d.get('dataDesconto','') == '')
         && d.get('encerramento','') in ['','encontrada','cancelado']
         && (!d.ativo || d.get('encerramento','') == '')
         && (d.get('encerramento','') == 'encontrada'
@@ -309,10 +311,13 @@ service cloud.firestore {
       allow read: if administrador();
       allow create: if administrador() && extravioValido(request.resource.data,id)
         && request.resource.data.versao == 1
+        && (request.resource.data.desconto != 'sim' || request.resource.data.get('dataDesconto','') != '')
         && getAfter(/databases/$(database)/documents/historico_extravios/$(request.resource.data.evento)).data == request.resource.data;
       allow update: if administrador() && extravioValido(request.resource.data,id)
         && request.resource.data.versao == resource.data.versao + 1
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em','dataComunicacao','encerramento','tipoRetorno','dataEncontrada'])
+        && (request.resource.data.desconto != 'sim' || request.resource.data.get('dataDesconto','') != ''
+          || (resource.data.desconto == 'sim' && resource.data.get('dataDesconto','') == ''))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em','dataComunicacao','encerramento','tipoRetorno','dataEncontrada','dataDesconto'])
         && request.resource.data.keys().hasAll(resource.data.keys())
         && getAfter(/databases/$(database)/documents/historico_extravios/$(request.resource.data.evento)).data == request.resource.data;
       allow delete: if false;

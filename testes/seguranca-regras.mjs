@@ -47,14 +47,15 @@ try {
  const lotePerda=dono.batch();lotePerda.set(dono.doc('extravios/'+perdaId),perda);lotePerda.set(dono.doc('historico_extravios/'+e1),perda);await assertSucceeds(lotePerda.commit());
  await assertSucceeds(dono.doc('extravios/'+perdaId).get());await assertFails(operador.doc('extravios/'+perdaId).get());await assertFails(operador.collection('extravios').get());
  await assertFails(dono.doc('extravios/'+perdaId).delete());await assertFails(dono.doc('historico_extravios/'+e1).delete());await assertFails(dono.doc('extravios/'+perdaId).update({valorCentavos:1}));
- const revisaoPerda={...perda,desconto:'sim',versao:2,evento:e2,em:stamp()};
+ const revisaoPerda={...perda,desconto:'sim',dataDesconto:'2026-12-05',versao:2,evento:e2,em:stamp()};
+ const rejeitarSemData=dono.batch();const semData={...revisaoPerda,dataDesconto:''};rejeitarSemData.set(dono.doc('extravios/'+perdaId),semData);rejeitarSemData.set(dono.doc('historico_extravios/'+e2),semData);await assertFails(rejeitarSemData.commit());
  const loteRevisao=dono.batch();loteRevisao.set(dono.doc('extravios/'+perdaId),revisaoPerda);loteRevisao.set(dono.doc('historico_extravios/'+e2),revisaoPerda);await assertSucceeds(loteRevisao.commit());
  await assertSucceeds(dono.doc('historico_extravios/'+e1).get());await assertFails(operador.doc('historico_extravios/'+e1).get());
  const e3='00000000-0000-4000-8000-000000000003';
  const achada={...revisaoPerda,ativo:false,dataComunicacao:'2026-12-01',encerramento:'encontrada',tipoRetorno:'rmdf',dataEncontrada:'2026-12-06',observacao:'Encontrada',versao:3,evento:e3,em:stamp()};
  const salvarRecuperacao=(d)=>{const b=dono.batch();b.set(dono.doc('extravios/'+perdaId),d);b.set(dono.doc('historico_extravios/'+d.evento),d);return b.commit();};
  await assertFails(salvarRecuperacao({...achada,tipoRetorno:'outro'}));await assertFails(salvarRecuperacao({...achada,dataEncontrada:''}));await assertFails(salvarRecuperacao({...achada,ativo:true}));
- await assertSucceeds(salvarRecuperacao(achada));const pRecuperada=(await dono.doc('extravios/'+perdaId).get()).data();assert.equal(pRecuperada.tipoRetorno,'rmdf');assert.equal(pRecuperada.desconto,'sim');assert.equal(pRecuperada.valorCentavos,5680);
+ await assertSucceeds(salvarRecuperacao(achada));const pRecuperada=(await dono.doc('extravios/'+perdaId).get()).data();assert.equal(pRecuperada.tipoRetorno,'rmdf');assert.equal(pRecuperada.desconto,'sim');assert.equal(pRecuperada.valorCentavos,5680);assert.equal(pRecuperada.dataDesconto,'2026-12-05');
  await assertFails(operador.doc('historico_extravios/'+e3).get());await assertSucceeds(dono.doc('historico_extravios/'+e3).get());
 
 

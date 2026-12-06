@@ -61,7 +61,7 @@ function pessoasFiltradas(){
 }
 function pessoasTabela(){
  const lista=pessoasFiltradas();
- return '<div class="colaboradores-resumo"><strong>'+lista.length+' colaboradores</strong><span>Um cadastro por matrícula</span></div><div class="colaboradores-tabela"><table><thead><tr><th>Colaborador</th><th>Matrícula</th><th>Centro de Custo</th><th>Admissão</th><th>E-mail</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+ (lista.map(p=>'<tr><th scope="row">'+esc(p.nome)+'<small>'+esc(perfilFerias(p))+'</small></th><td class="mono">'+esc(p.matricula)+'</td><td>'+esc(p.regiao||'—')+'</td><td>'+esc(pessoasValor(p,'admissao')||'—')+'</td><td>'+esc(p.email||'—')+'</td><td>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</td><td><div class="colaboradores-acoes"><button class="btn pequeno" data-pessoa="ficha" data-id="'+esc(p.matricula)+'">Abrir ficha</button><button class="btn pequeno" data-pessoa="copiar" data-id="'+esc(p.matricula)+'">Copiar dados</button></div></td></tr>').join('')||'<tr><td colspan="7">Nenhum colaborador neste recorte.</td></tr>')+'</tbody></table></div>';
+ return '<div class="colaboradores-resumo"><strong>'+lista.length+' colaboradores</strong><span>Um cadastro por matrícula</span></div><div class="colaboradores-tabela"><table><thead><tr><th>Colaborador</th><th>Matrícula</th><th>Centro de Custo</th><th>Admissão</th><th>E-mail</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+ (lista.map(p=>'<tr><th scope="row">'+esc(p.nome)+'<small>'+esc(perfilFerias(p))+'</small></th><td class="mono">'+esc(p.matricula)+'</td><td>'+esc(p.regiao||'—')+'</td><td>'+esc(pessoasValor(p,'admissao')||'—')+'</td><td>'+esc(p.email||'—')+'</td><td>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</td><td><div class="colaboradores-acoes"><button class="btn pequeno" data-pessoa="ficha" data-id="'+esc(p.matricula)+'">Abrir ficha</button><button class="btn pequeno" data-pessoa="editar" data-id="'+esc(p.matricula)+'">Editar dados</button><button class="btn pequeno" data-pessoa="copiar" data-id="'+esc(p.matricula)+'">Copiar dados</button></div></td></tr>').join('')||'<tr><td colspan="7">Nenhum colaborador neste recorte.</td></tr>')+'</tbody></table></div>';
 }
 function renderPessoas(){
  if(!podeAdministrar())return '<p>Cadastro completo disponível apenas à administração.</p>';
@@ -104,8 +104,8 @@ async function salvarPessoa(p,versao){
  else await Armazem.gravar(caminho,criar(await Armazem.ler(caminho)));
  await carregarPessoasPrivadas();mudou();
 }
-function modalPessoa(atual){
- exigirAdministrador();if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}
+async function modalPessoa(atual){
+ exigirAdministrador();if(E.pessoasErro){await carregarPessoasPrivadas();if(!podeAdministrar())return;if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}if(atual)atual=pessoasEquipe().find(x=>x.matricula===atual.matricula)||atual;mudou();}
  const p=atual||{ativo:true},selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
  const limites={nome:120,matricula:40,email:254,telefone:40,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
  const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='matricula'&&atual?'readonly':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
@@ -119,5 +119,5 @@ function prepararPessoas(){
  const atualizar=()=>{const t=raiz.querySelector('[data-pessoas-tabela]');if(t)t.innerHTML=pessoasTabela();};
  raiz.querySelector('[data-pessoas-busca]')?.addEventListener('input',e=>{UIPessoas.busca=e.target.value;atualizar();});
  for(const [k,sel] of [['regiao','regiao'],['situacao','situacao'],['mes','mes']])raiz.querySelector('[data-pessoas-'+sel+']')?.addEventListener('change',e=>{UIPessoas[k]=e.target.value;if(k==='mes')renderizar(true);else atualizar();});
- raiz.addEventListener('click',e=>{const b=e.target.closest('[data-pessoa]');if(!b||!podeAdministrar())return;if(b.dataset.pessoa==='novo')return modalPessoa();const p=pessoasEquipe().find(x=>x.matricula===b.dataset.id);if(!p)return;if(b.dataset.pessoa==='ficha')fichaPessoa(p);else if(b.dataset.pessoa==='copiar')copiarPessoa(p);});
+ raiz.addEventListener('click',e=>{const b=e.target.closest('[data-pessoa]');if(!b||!podeAdministrar())return;if(b.dataset.pessoa==='novo')return modalPessoa();const p=pessoasEquipe().find(x=>x.matricula===b.dataset.id);if(!p)return;if(b.dataset.pessoa==='ficha')fichaPessoa(p);else if(b.dataset.pessoa==='editar')modalPessoa(p);else if(b.dataset.pessoa==='copiar')copiarPessoa(p);});
 }

@@ -51,6 +51,22 @@ try{
  await fichaEquip.locator('[data-equip-copiar=""][data-equip-campo=""]').click();
  const copias=await admin.evaluate(()=>window.__equipCopias);
  assert.equal(copias[0],'0012912');assert.match(copias[1],/Capacidade de armazenamento: 512 GB/);assert.doesNotMatch(copias[1],/CELULAR CORPORATIVO/);assert.match(copias[2],/000123XYZ/);assert.match(copias[3],/NOTEBOOK CORPORATIVO/);assert.match(copias[3],/CELULAR CORPORATIVO/);
+ // Contato Telegram opcional, persistente e disponível no Matchcode da ficha.
+ await admin.evaluate(()=>modalPessoa());
+ const pessoaForm=admin.locator('.pessoas-form');
+ await pessoaForm.locator('[name="nome"]').fill('ANA PORTAL');
+ await pessoaForm.locator('[name="matricula"]').fill('FICHA-EQ');
+ await pessoaForm.locator('[name="regiao"]').selectOption('PR');
+ await pessoaForm.locator('[name="area"]').selectOption('tecnico');
+ await pessoaForm.locator('[name="telegram"]').fill('tecnico_teste');
+ await admin.locator('[data-pessoa-salvar]').click();await pessoaForm.waitFor({state:'detached'});
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('pessoas/FICHA-EQ',{servidor:true})).telegram),'@tecnico_teste');
+ await admin.evaluate(()=>fichaPessoa(pessoasEquipe().find(p=>p.matricula==='FICHA-EQ')));
+ const fichaTelegram=admin.locator('.ficha-colaborador-modal');
+ await fichaTelegram.getByText('@tecnico_teste',{exact:true}).waitFor();
+ await fichaTelegram.locator('[data-copiar-campo="telegram"]').click();
+ assert.equal(await admin.evaluate(()=>window.__equipCopias.at(-1)),'@tecnico_teste');
+ await fichaTelegram.locator('.modal-topo [data-fechar]').click();
  // A ficha em Pessoas deve consultar exatamente os mesmos equipamentos, sem segunda gravação.
  await admin.evaluate(()=>fichaPessoa({nome:'ANA PORTAL',matricula:'FICHA-EQ',regiao:'PR',area:'tecnico',ativo:true}));
  const fichaPessoaModal=admin.locator('.ficha-colaborador-modal');

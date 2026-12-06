@@ -1,6 +1,6 @@
 /* Cadastro privado por matrícula, separado dos ciclos de férias. */
 const CAMPOS_PESSOAS = [
- ['Dados pessoais',[['nome','Nome completo'],['nascimento','Data de nascimento','date'],['email','E-mail','email'],['telefone','Telefone','tel']]],
+ ['Dados pessoais',[['nome','Nome completo'],['nascimento','Data de nascimento','date'],['email','E-mail','email'],['telefone','Telefone','tel'],['telegram','@Telegram']]],
  ['Dados profissionais',[['matricula','Matrícula'],['regiao','Centro de Custo','regiao'],['admissao','Data de admissão','date'],['area','Área','area'],['localidade','Localidade','localidade'],['ativo','Situação','ativo']]],
  ['Endereço residencial',[['cep','CEP'],['logradouro','Logradouro'],['numero','Número'],['complemento','Complemento'],['bairro','Bairro'],['cidade','Cidade'],['estado','Estado']]]
 ];
@@ -57,7 +57,7 @@ function pessoasLinhas(p){
  return CAMPOS_PESSOAS.flatMap(([grupo,campos])=>campos.map(([k,t])=>({k,t,v:pessoasValor(p,k),grupo})));
 }
 function pessoasFiltradas(){
- return pessoasEquipe().filter(p=>(!UIPessoas.busca||normBusca(p.nome+' '+p.matricula+' '+(p.email||'')).includes(normBusca(UIPessoas.busca)))&&(!UIPessoas.regiao||p.regiao===UIPessoas.regiao)&&(!UIPessoas.situacao||(UIPessoas.situacao==='ativo')===p.ativo));
+ return pessoasEquipe().filter(p=>(!UIPessoas.busca||normBusca(p.nome+' '+p.matricula+' '+(p.email||'')+' '+(p.telegram||'')).includes(normBusca(UIPessoas.busca)))&&(!UIPessoas.regiao||p.regiao===UIPessoas.regiao)&&(!UIPessoas.situacao||(UIPessoas.situacao==='ativo')===p.ativo));
 }
 function pessoasTabela(){
  const lista=pessoasFiltradas();
@@ -65,7 +65,7 @@ function pessoasTabela(){
 }
 function renderPessoas(){
  if(!podeAdministrar())return '<p>Cadastro completo disponível apenas à administração.</p>';
- return '<section class="ferias pessoas-area">'+pessoasMenu('colaboradores')+'<header class="colaboradores-intro"><div><h2>Colaboradores cadastrados</h2><p>Ficha individual, dados profissionais, endereço e matchcode. Os ciclos de férias continuam independentes.</p></div><button class="btn prim" data-pessoa="novo">'+icone('mais')+' Novo colaborador</button></header>'+pessoasAviso()+'<div class="ferias-filtros"><label class="campo"><span>Matchcode · busca instantânea</span><input type="search" data-pessoas-busca value="'+esc(UIPessoas.busca)+'" placeholder="Nome, matrícula ou e-mail"></label><label class="campo"><span>Centro de Custo</span><select data-pessoas-regiao><option value="">Todos</option>'+UFS_FERIAS.map(r=>'<option '+(UIPessoas.regiao===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label class="campo"><span>Situação</span><select data-pessoas-situacao>'+[['','Todos'],['ativo','Ativos'],['inativo','Inativos']].map(([v,t])=>'<option value="'+v+'" '+(UIPessoas.situacao===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label></div><div data-pessoas-tabela>'+pessoasTabela()+'</div></section>';
+ return '<section class="ferias pessoas-area">'+pessoasMenu('colaboradores')+'<header class="colaboradores-intro"><div><h2>Colaboradores cadastrados</h2><p>Ficha individual, dados profissionais, endereço e matchcode. Os ciclos de férias continuam independentes.</p></div><button class="btn prim" data-pessoa="novo">'+icone('mais')+' Novo colaborador</button></header>'+pessoasAviso()+'<div class="ferias-filtros"><label class="campo"><span>Matchcode · busca instantânea</span><input type="search" data-pessoas-busca value="'+esc(UIPessoas.busca)+'" placeholder="Nome, matrícula, e-mail ou @Telegram"></label><label class="campo"><span>Centro de Custo</span><select data-pessoas-regiao><option value="">Todos</option>'+UFS_FERIAS.map(r=>'<option '+(UIPessoas.regiao===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label class="campo"><span>Situação</span><select data-pessoas-situacao>'+[['','Todos'],['ativo','Ativos'],['inativo','Inativos']].map(([v,t])=>'<option value="'+v+'" '+(UIPessoas.situacao===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label></div><div data-pessoas-tabela>'+pessoasTabela()+'</div></section>';
 }
 function renderAniversariantes(){
  if(!podeAdministrar())return '';
@@ -142,6 +142,14 @@ function fichaPessoa(p){
  prepararEquipamentosPessoa(m,p);
  m.el.addEventListener('click',e=>{if(!podeAdministrar()){m.fechar();return;}const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-copiar-todos'))copiarPessoa(p);if(b.dataset.copiarGrupo)copiarPessoa(p,b.dataset.copiarGrupo);if(b.dataset.copiarCampo){const l=linhas.find(x=>x.k===b.dataset.copiarCampo);if(l?.v)copiarTexto(l.v);}if(b.hasAttribute('data-editar-pessoa')){m.fechar();modalPessoa(p);}if(b.dataset.pessoaFerias){const f=E.ferias.find(x=>x.id===b.dataset.pessoaFerias);if(f){m.fechar();modalFerias(f);}}if(b.hasAttribute('data-pessoa-ferias-novo')){m.fechar();modalFerias(undefined,p);}});
 }
+// Aceita o nome de usuário com ou sem @; não é necessário informar o telefone.
+function normalizarTelegramPessoa(valor){
+ const v=String(valor??'').trim();
+ if(!v)return '';
+ const usuario=v.startsWith('@')?v.slice(1):v;
+ if(!/^[A-Za-z0-9_]{1,32}$/.test(usuario))throw new Error('Informe o @ do Telegram usando apenas letras, números e _ (até 32 caracteres), ou deixe em branco.');
+ return '@'+usuario;
+}
 function validarPessoa(p){
  if(!/^[A-Z0-9_-]{1,40}$/.test(p.matricula)||!p.nome||p.nome.length>120)throw new Error('Informe nome e matrícula válidos.');
  if(!UFS_FERIAS.includes(p.regiao)||!Object.hasOwn(AREAS_FERIAS,p.area))throw new Error('Selecione Centro de Custo e área.');
@@ -154,9 +162,11 @@ function validarPessoa(p){
  return p;
 }
 async function salvarPessoa(p,versao){
- exigirAdministrador();validarPessoa(p);
+ exigirAdministrador();
+ p={...p};if(Object.hasOwn(p,'telegram'))p.telegram=normalizarTelegramPessoa(p.telegram);
+ validarPessoa(p);
  const caminho='pessoas/'+p.matricula;
- const criar=anterior=>{if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');return {...p,versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};};
+ const criar=anterior=>{if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');return {...p,...(!Object.hasOwn(p,'telegram')&&anterior&&Object.hasOwn(anterior,'telegram')?{telegram:anterior.telegram}:{}),versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};};
  if(Acesso.modo==='firebase')await Acesso.fs.runTransaction(async tx=>{const ref=Acesso.fs.doc(caminho),snap=await tx.get(ref);tx.set(ref,criar(snap.exists?snap.data():null));});
  else await Armazem.gravar(caminho,criar(await Armazem.ler(caminho)));
  await carregarPessoasPrivadas();mudou();
@@ -164,11 +174,11 @@ async function salvarPessoa(p,versao){
 async function modalPessoa(atual){
  exigirAdministrador();if(E.pessoasErro){await carregarPessoasPrivadas();if(!podeAdministrar())return;if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}if(atual)atual=pessoasEquipe().find(x=>x.matricula===atual.matricula)||atual;mudou();}
  const p=atual||{ativo:true},selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
- const limites={nome:120,matricula:40,email:254,telefone:40,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
- const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='matricula'&&atual?'readonly':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
+ const limites={nome:120,matricula:40,email:254,telefone:40,telegram:33,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
+ const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='matricula'&&atual?'readonly':'')+' '+(k==='telegram'?'placeholder="@usuario" autocomplete="off" autocapitalize="none" spellcheck="false"':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
  const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div></fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
  const form=m.el.querySelector('form'),b=m.el.querySelector('[data-pessoa-salvar]');
- const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=e.message;b.disabled=false;}};
+ const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.telegram=normalizarTelegramPessoa(d.telegram);d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=e.message;b.disabled=false;}};
  b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
 }
 function prepararPessoas(){

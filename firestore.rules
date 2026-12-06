@@ -310,13 +310,14 @@ service cloud.firestore {
       function textoPessoa(d,k,max) { return d[k] is string && d[k].size() <= max; }
       function fichaValida(d) {
         return d.keys().hasAll(['nome','matricula','regiao','area','localidade','ativo','nascimento','admissao','email','telefone','cep','logradouro','numero','complemento','bairro','cidade','estado','versao','atualizadoEm','atualizadoPor'])
-          && d.keys().hasOnly(['nome','matricula','regiao','area','localidade','ativo','nascimento','admissao','email','telefone','cep','logradouro','numero','complemento','bairro','cidade','estado','versao','atualizadoEm','atualizadoPor'])
+          && d.keys().hasOnly(['nome','matricula','regiao','area','localidade','ativo','nascimento','admissao','email','telefone','telegram','cep','logradouro','numero','complemento','bairro','cidade','estado','versao','atualizadoEm','atualizadoPor'])
           && d.matricula == id && id.matches('^[A-Z0-9_-]{1,40}$')
           && textoPessoa(d,'nome',120) && d.nome.size() > 0
           && d.regiao in ['PR','SC','RS'] && d.area in ['administrativo','tecnico']
           && d.localidade in ['','capital','interior'] && (d.area == 'tecnico' || d.localidade == '')
           && d.ativo is bool && dataValida(d.nascimento) && dataValida(d.admissao)
           && textoPessoa(d,'email',254) && textoPessoa(d,'telefone',40)
+          && d.get('telegram','') is string && (d.get('telegram','') == '' || d.get('telegram','').matches('^@[A-Za-z0-9_]{1,32}$'))
           && textoPessoa(d,'cep',9) && textoPessoa(d,'logradouro',160) && textoPessoa(d,'numero',30)
           && textoPessoa(d,'complemento',100) && textoPessoa(d,'bairro',100)
           && textoPessoa(d,'cidade',100) && textoPessoa(d,'estado',2)
@@ -324,7 +325,8 @@ service cloud.firestore {
       }
       allow read: if administrador();
       allow create: if administrador() && fichaValida(request.resource.data) && request.resource.data.versao == 1;
-      allow update: if administrador() && fichaValida(request.resource.data) && request.resource.data.versao == resource.data.versao + 1;
+      allow update: if administrador() && fichaValida(request.resource.data) && request.resource.data.versao == resource.data.versao + 1
+        && (!('telegram' in resource.data) || 'telegram' in request.resource.data);
       allow delete: if false;
     }
     match /envios_aniversarios/{id} { allow read: if administrador(); allow write: if false; }

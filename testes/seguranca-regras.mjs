@@ -75,6 +75,12 @@ try {
  await assertFails(operador.doc('pessoas/123').set(ficha));
  await assertFails(dono.doc('pessoas/123').update({nome:'Sem versão'}));
  await assertSucceeds(dono.doc('pessoas/123').update({nome:'Pessoa atualizada',versao:2,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertFails(dono.doc('pessoas/123').update({telegram:'https://t.me/teste',versao:3,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertSucceeds(dono.doc('pessoas/123').update({telegram:'@tecnico_teste',versao:3,atualizadoEm:stamp(),atualizadoPor:por}));
+ assert.equal((await dono.doc('pessoas/123').get()).data().telegram,'@tecnico_teste');
+ await assertFails(operador.doc('pessoas/123').get());
+ await assertFails(dono.doc('pessoas/123').set({...ficha,versao:4,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertSucceeds(dono.doc('pessoas/123').update({telegram:'',versao:4,atualizadoEm:stamp(),atualizadoPor:por}));
  await assertFails(dono.doc('pessoas/123').delete());
  await assertFails(dono.doc('envios_aniversarios/2026-12-06').set({estado:'enviado'}));
 

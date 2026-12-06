@@ -94,7 +94,7 @@ function tabelaUsadas(D) {
       ${thOrdenavel("Dias", "dias", s.ordem, "us", "num")}
       ${thOrdenavel("Situação", "status", s.ordem, "us")}
       ${thOrdenavel("Previsão", "previsao", s.ordem, "us")}
-      <th>Observação</th>
+      <th>Observação</th>${podeAdministrar()?'<th>Extravio</th>':''}
     </tr></thead>
     <tbody>${pagina.map((i) => `<tr class="${sel.has(i.k) ? "selecionada" : ""}">
       <td class="col-sel"><input type="checkbox" data-mudar="marcar" data-k="${esc(i.k)}" ${sel.has(i.k) ? "checked" : ""} aria-label="Selecionar"></td>
@@ -107,7 +107,7 @@ function tabelaUsadas(D) {
       <td class="num">${marcadorTempoPeca(i)}</td>
       <td>${pillStatus(i, D.cfg)}${i.nCobrancas ? `<small class="sub-celula">${plural(i.nCobrancas, "cobrança", "cobranças")}, última ${fmtQuando(i.ultimaCobranca)}</small>` : ""}</td>
       <td>${campoPrevisao(i)}</td>
-      <td><input type="text" class="campo-obs" value="${esc(i.obs)}" placeholder="Anotar…" maxlength="300" data-mudar="obs-item" data-tid="${esc(i.tid)}" data-k="${esc(i.k)}" aria-label="Observação"></td>
+      <td><input type="text" class="campo-obs" value="${esc(i.obs)}" placeholder="Anotar…" maxlength="300" data-mudar="obs-item" data-tid="${esc(i.tid)}" data-k="${esc(i.k)}" aria-label="Observação"></td>${podeAdministrar()&&typeof checkboxExtravio==='function'?`<td>${checkboxExtravio(i,'usadas')}</td>`:''}
     </tr>`).join("")}</tbody></table></div>
     ${paginacao(lista.length, s.pagina, POR_PAGINA, "us")}`;
 }

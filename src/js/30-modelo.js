@@ -57,7 +57,7 @@ const E = {
   existe: {},          // quais documentos fixos já existem no banco
   indice: { arquivos: {}, anterior: {} },
   catalogo: {},
-  cadastro: {}, ferias: [], pessoas: [], pessoasErro: '',
+  cadastro: {}, ferias: [], pessoas: [], pessoasErro: '', extravios: [], extraviosErro: '',
   usadas: [],
   novas: [],
   rmdf: [],
@@ -76,37 +76,41 @@ function mudou() { aplicarEscopoOperacao(); E.rev++; for (const f of aoMudar) f(
 const caminhoParte = (tipo, regiao, gen, parte) => `dados/${tipo === "usadas" ? "u" : tipo === "rmdf" ? "r" : "n"}-${regiao}-${gen}-${parte}`;
 
 function decodificarUsada(l, regiao) {
-  return { k: l[0], tid: l[1], regiao, nf: l[2], remessa: l[3], mat: l[4], chamado: l[5], dataFT: l[6] || null, qtd: l[7], desde: l[8], matSol: l[9] || "", qtdUso: l[10] || l[7] };
+  return { k: l[0], tid: l[1], regiao, nf: l[2], remessa: l[3], mat: l[4], chamado: l[5], dataFT: l[6] || null, qtd: l[7], desde: l[8], matSol: l[9] || "", qtdUso: l[10] || l[7], ...(l[11]?{episodio:l[11]}:{}), ...(l[12]?{perdaBaixada:l[12]}:{}) };
 }
-const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd];
+const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0];
 function decodificarNova(l, regiao) {
-  return { tid: l[0], regiao, mat: l[1], tipoEnvio: l[2], qtd: l[3], linhas: l[4], desde: l[5] };
+  return { tid: l[0], regiao, mat: l[1], tipoEnvio: l[2], qtd: l[3], linhas: l[4], desde: l[5], ...(l[6]?{episodio:l[6]}:{}) };
 }
-const codificarNova = (n) => [n.tid, n.mat, n.tipoEnvio, n.qtd, n.linhas, n.desde];
+const codificarNova = (n) => [n.tid, n.mat, n.tipoEnvio, n.qtd, n.linhas, n.desde, n.episodio || ""];
 
 /** Lê as partes de um arquivo do índice e devolve as linhas decodificadas. */
-async function lerArquivoDoIndice(chave, ent) {
+async function lerArquivoDoIndice(chave, ent, servidor = false) {
   const [tipo, regiao] = chave.split(":");
   const partes = await Promise.all(
-    Array.from({ length: ent.partes || 0 }, (_, i) => Armazem.ler(caminhoParte(tipo, regiao, ent.gen, i)))
+    Array.from({ length: ent.partes || 0 }, (_, i) => Armazem.ler(caminhoParte(tipo, regiao, ent.gen, i), {servidor}))
   );
-  if (partes.some(p => !p || !Array.isArray(p.itens))) throw Object.assign(new Error('Uma parte do estoque não está disponível. Recarregue antes de importar novamente.'), { amigavel: true });
+  if (partes.some((p,i) => !p || !Array.isArray(p.itens) || (p.gen && p.gen!==ent.gen) || (p.parte!=null && p.parte!==i) || (p.total!=null && p.total!==ent.partes))) throw Object.assign(new Error('Uma parte do estoque não está disponível. Recarregue antes de importar novamente.'), { amigavel: true });
   const linhas = [];
   for (const p of partes) if (p && Array.isArray(p.itens)) for (const l of p.itens) linhas.push(l);
   return linhas.map((l) => (tipo === "novas" ? decodificarNova(l, regiao) : decodificarUsada(l, regiao)));
 }
 
-async function carregarFotos() {
-  const usadas = [], novas = [], rmdf = [];
-  const entradas = Object.entries(E.indice.arquivos || {}).filter(([, ent]) => ent && ent.gen);
-  const listas = await Promise.all(entradas.map(([chave, ent]) => lerArquivoDoIndice(chave, ent)));
-  entradas.forEach(([chave], i) => ({usadas,novas,rmdf}[chave.split(":")[0]]).push(...listas[i]));
-  E.usadas = usadas;
-  E.novas = novas;
-  E.rmdf = rmdf;
+async function lerFotosDoIndice(indice, servidor=false) {
+  const fotos = {usadas:[],novas:[],rmdf:[]};
+  const entradas = Object.entries(indice.arquivos || {}).filter(([, ent]) => ent && ent.gen);
+  const listas = await Promise.all(entradas.map(([chave, ent]) => lerArquivoDoIndice(chave, ent, servidor)));
+  entradas.forEach(([chave], i) => fotos[chave.split(":")[0]].push(...listas[i]));
+  return fotos;
+}
+async function carregarFotos(indice = E.indice) {
+  const fotos=await lerFotosDoIndice(indice);
+  if ((E.indice.versao || 0) !== (indice.versao || 0)) return false;
+  Object.assign(E,fotos);
+  return true;
 }
 
-async function carregarHistoricos() {
+async function carregarHistoricos(versao = E.indice.versao || 0) {
   const corte = corteHistoricoAcompanhamento();
   const [hist, devs, imps, movs] = await Promise.all([
     Armazem.consultar("historico", { onde: [["data", ">=", corte]] }),
@@ -114,6 +118,7 @@ async function carregarHistoricos() {
     Armazem.consultar("importacoes", { ordem: ["em", "desc"], limite: 40 }),
     Armazem.consultar("movimentos", { onde: [["data", ">=", corte]] }),
   ]);
+  if ((E.indice.versao || 0) !== versao) return false;
   E.historico = hist.sort((a, b) => comparar(a.data, b.data));
   E.devolucoes = [];
   for (const d of devs) for (const l of d.itens || []) {
@@ -121,6 +126,7 @@ async function carregarHistoricos() {
   }
   E.movimentos = movs.flatMap((d) => (d.itens || []).map((m) => ({ ...m, doc: d.id })));
   E.importacoes = imps;
+  return true;
 }
 
 function decodificarDevolucao(l, doc) {
@@ -155,6 +161,7 @@ async function carregarTudo() {
     for (const a of acomp) E.acompLegado[a.id] = a;
     E.ferias = await Armazem.consultar("ferias");
     if (typeof carregarPessoasPrivadas === 'function') await carregarPessoasPrivadas();
+    if (typeof carregarExtravios === 'function') await carregarExtravios();
     await carregarAcompanhamento();
     await Promise.all([carregarFotos(), carregarHistoricos()]);
     E.status = "pronto";
@@ -176,21 +183,34 @@ function assinarMudancas() {
   if (!Armazem.online || perfilTecnico()) return;
   E.ouvintes.push(Armazem.ouvirColecao("ferias", docs => { E.ferias = docs; mudou(); }));
   if (typeof assinarPessoasPrivadas === 'function') assinarPessoasPrivadas();
-  let versaoIndice = E.indice.versao || 0;
-  E.ouvintes.push(Armazem.ouvirDoc("dados/indice", async (d) => {
-    if (!d || (d.versao || 0) === versaoIndice) return;
-    versaoIndice = d.versao || 0;
-    if (d.origemSessao && d.origemSessao === Acesso.sessao) return; // somente esta aba
-    E.indice = { arquivos: {}, anterior: {}, ...d };
-    E.existe.indice = true;
+  if (typeof assinarExtravios === 'function') assinarExtravios();
+  let versaoSolicitada = E.indice.versao || 0, sincronizacaoAtiva=true;
+  E.ouvintes.push(()=>{sincronizacaoAtiva=false;});
+  const sincronizar = async (d,tentativa=0) => {
+    const versao=d.versao||0;
+    if(!sincronizacaoAtiva||versao!==versaoSolicitada||versao<=(E.indice.versao||0))return;
+    const indice={arquivos:{},anterior:{},...d};
     try {
-      const [cat,cad] = await Promise.all([Armazem.ler("dados/catalogo"),Armazem.ler("cadastro/tecnicos")]);
-      E.catalogo = (cat && cat.m) || E.catalogo;
-      if(cad)E.cadastro=cad.t||{};
-      await Promise.all([carregarFotos(), carregarHistoricos()]);
+      const [cat,cad,fotos]=await Promise.all([Armazem.ler("dados/catalogo",{servidor:true}),Armazem.ler("cadastro/tecnicos",{servidor:true}),lerFotosDoIndice(indice,true)]);
+      if(!sincronizacaoAtiva||versao!==versaoSolicitada||versao<=(E.indice.versao||0))return;
+      // Aplicação atômica: índice e saldo pertencem à mesma versão.
+      E.indice=indice; E.existe.indice=true; Object.assign(E,fotos);
+      E.catalogo=(cat&&cat.m)||E.catalogo;if(cad)E.cadastro=cad.t||{};
+      if(E.erroSincronizacao){E.erroSincronizacao=false;E.status='pronto';E.erro=null;E.erroCodigo=null;}
       mudou();
-      if (typeof toast === "function") toast("Os dados foram atualizados em outro dispositivo.", "info");
-    } catch (e) { console.warn(e); }
+      try{await carregarHistoricos(versao);if(sincronizacaoAtiva&&versao===(E.indice.versao||0))mudou();}catch(e){console.warn('histórico',e);}
+      if(typeof toast==='function'&&versao===(E.indice.versao||0))toast("Os dados foram atualizados em outro dispositivo.","info");
+    }catch(e){
+      if(!sincronizacaoAtiva||versao!==versaoSolicitada||versao<=(E.indice.versao||0))return;
+      if(tentativa<2){setTimeout(()=>sincronizar(d,tentativa+1),1500*(tentativa+1));return;}
+      E.erroSincronizacao=true;E.status='erro';E.erro='Não foi possível sincronizar a nova versão do estoque. Recarregue o painel antes de usar os saldos.';E.erroCodigo='unavailable';mudou();
+    }
+  };
+  E.ouvintes.push(Armazem.ouvirDoc("dados/indice",d=>{
+    if(!d||(d.versao||0)<=Math.max(versaoSolicitada,E.indice.versao||0))return;
+    versaoSolicitada=d.versao||0;
+    if(d.origemSessao&&d.origemSessao===Acesso.sessao)return;
+    sincronizar(d);
   }));
   E.ouvintes.push(Armazem.ouvirDoc("cadastro/tecnicos", (d) => {
     if (!d) return;

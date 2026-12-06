@@ -6,12 +6,13 @@ async function receberArquivos(lista) {
   exigirAdministrador();
   const arquivos = [...lista].filter((f) => f && f.name);
   if (!arquivos.length) return;
-  if (UI.im.processando||UI.im.revertendo) { toast("Aguarde a operação de importação terminar.", "info"); return; }
+  if (UI.im.processando||UI.im.revertendo||UI.im.lendo||UI.im.validando) { toast("Aguarde a operação de importação terminar.", "info"); return; }
   UI.im.resultado = null;
   UI.im.erro = null;
   irPara("importar");
   const fila = [];
-  for (const f of arquivos) {
+  UI.im.lendo=true;
+  try { for (const f of arquivos) {
     const it = { arquivo: f, nome: f.name, regiao: "", tipo: "", lido: null, erro: null, precisa: null };
     try {
       it.lido = await lerRelatorio(f);
@@ -25,6 +26,7 @@ async function receberArquivos(lista) {
     }
     fila.push(it);
   }
+  } finally { UI.im.lendo=false; }
   UI.im.fila = fila;
   renderizar(true);
   if (fila.every(i=>i.lido && tipoDoNome(i.nome)===i.tipo) && !fila.some(i=>i.tipo==='rmdf')) await executarImportacao();
@@ -32,8 +34,9 @@ async function receberArquivos(lista) {
 
 async function executarImportacao() {
   const s = UI.im;
-  if(s.processando||s.revertendo)return;
-  for (const it of s.fila) {
+  if(s.processando||s.revertendo||s.lendo||s.validando)return;
+  s.validando=true;
+  try { for (const it of s.fila) {
     if (it.lido && it.lido.regiao === it.regiao && it.lido.tipo === it.tipo) continue;
     if (!it.regiao || !it.tipo) { it.lido=null; continue; }
     try {
@@ -44,8 +47,13 @@ async function executarImportacao() {
       it.erro = e instanceof ErroLeitura ? e.message : `Não consegui ler o arquivo (${e.message}).`;
     }
   }
+  } finally {s.validando=false;}
   const prontos = s.fila.filter((i) => i.lido);
   if (!prontos.length) { renderizar(true); return; }
+  if(prontos.length!==s.fila.length){s.erro='Há arquivos com erro ou sem classificação. Corrija ou remova cada arquivo antes de importar o lote completo. Nenhum saldo foi atualizado.';renderizar(true);return;}
+  const chaves=prontos.map(i=>i.lido.tipo+':'+i.lido.regiao);
+  if(new Set(chaves).size!==chaves.length){s.erro='Há arquivos duplicados para o mesmo tipo e Centro de Custo. Remova o relatório antigo antes de importar. Nenhum saldo foi atualizado.';renderizar(true);return;}
+  s.erro=null;
   s.processando = true;
   s.progresso = "Lendo as planilhas…";
   renderizar(true);
@@ -54,7 +62,7 @@ async function executarImportacao() {
       s.progresso = msg;
       const el = document.querySelector("[data-progresso]");
       if (el) el.textContent = msg;
-    });
+    },{confirmarAnterior:arquivos=>confirmar({titulo:'Confirme a data dos relatórios',texto:'Estes arquivos coincidem com a foto anterior, diferente da atual: '+arquivos.map(a=>a.nome).join(', ')+'. Um arquivo antigo pode reabrir peças já devolvidas. Confirme somente se os arquivos foram exportados novamente e representam o saldo atual.',ok:'Confirmar relatório atual'})});
     s.resultado = r;
     s.fila = s.fila.filter((i) => !i.lido);
     const D = derivar();
@@ -108,13 +116,13 @@ function cartaoFila() {
   const pendentes = s.fila.filter((i) => !i.lido);
   const novos=[...new Map(s.fila.flatMap(i=>i.lido?.itens||[]).filter(i=>!E.cadastro[idSeguro(i.tecChave)]).map(i=>[i.tecChave,i.tecNome])).values()];
   return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e os Centros de Custo antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
-    <thead><tr><th>Arquivo</th><th>Região</th><th>Tipo</th><th class="num">Linhas</th><th>Situação</th></tr></thead>
+    <thead><tr><th>Arquivo</th><th>Região</th><th>Tipo</th><th class="num">Linhas</th><th>Situação</th><th>Ações</th></tr></thead>
     <tbody>${s.fila.map((it, n) => `<tr>
       <td class="mono">${esc(it.nome)}</td>
       <td><select data-mudar="fila-regiao" data-n="${n}" aria-label="Região"><option value="">Escolha…</option>${Object.keys(UFS).map((u) => `<option value="${u}"${it.regiao === u ? " selected" : ""}>${u}</option>`).join("")}</select></td>
       <td><select data-mudar="fila-tipo" data-n="${n}" aria-label="Tipo"><option value="">Escolha…</option><option value="novas"${it.tipo === "novas" ? " selected" : ""}>Novas</option><option value="usadas"${it.tipo === "usadas" ? " selected" : ""}>Usadas</option><option value="rmdf"${it.tipo === "rmdf" ? " selected" : ""}>RMDF</option></select></td>
       <td class="num">${it.lido ? fmtNum(it.lido.linhasLidas) : "—"}</td>
-      <td>${it.lido ? pill("ok", "Pronto", "ok") : pill(it.precisa ? "alerta" : "crit", it.erro || "Escolha região e tipo", "alerta")}${(it.lido?.avisos||[]).map(a=>`<small class="aviso-linha">${esc(a)}</small>`).join('')}</td>
+      <td>${it.lido ? pill("ok", "Pronto", "ok") : pill(it.precisa ? "alerta" : "crit", it.erro || "Escolha região e tipo", "alerta")}${(it.lido?.avisos||[]).map(a=>`<small class="aviso-linha">${esc(a)}</small>`).join('')}</td><td><button type="button" class="btn pequeno" data-acao="remover-arquivo-fila" data-n="${n}">Remover</button></td>
     </tr>`).join("")}</tbody></table></div>`, {
     acoes: `<button class="btn fantasma" data-acao="limpar-fila">Cancelar</button><button class="btn prim" data-acao="tentar-importar" ${s.fila.some((i) => i.lido || (i.regiao && i.tipo && i.precisa)) ? "" : "disabled"}>${icone("upload")}Importar</button>`,
   });
@@ -125,7 +133,7 @@ function cartaoResultado(r) {
     const usadas = x.tipo === "usadas";
     const rmdf = x.tipo === "rmdf";
     const mud = usadas || rmdf
-      ? `${x.entradas ? pill("alerta", `+${fmtNum(x.entradas)} novas pendências`, "mais") : ""}${x.saidas ? pill("ok", `${fmtNum(x.saidasQtd || x.saidas)} devolvidas`, "retorno") : ""}${!x.entradas && !x.saidas ? pill("neutro", "Sem mudanças", "ok") : ""}`
+      ? `${x.entradas ? pill("alerta", `+${fmtNum(x.entradas)} novas pendências`, "mais") : ""}${(x.saidasDevolvidasQtd??x.saidasQtd??x.saidas) ? pill("ok", `${fmtNum(x.saidasDevolvidasQtd??x.saidasQtd??x.saidas)} devolvidas`, "retorno") : ""}${x.saidasPerdidasQtd?pill("alerta",`${fmtNum(x.saidasPerdidasQtd)} saídas com extravio registrado`,"alerta"):""}${!x.entradas && !x.saidas ? pill("neutro", "Sem mudanças", "ok") : ""}`
       : `${x.entradas ? pill("info", `+${fmtNum(x.entradas)} itens novos`, "mais") : ""}${x.saidas ? pill("neutro", `${fmtNum(x.saidas)} itens saíram`, "retorno") : ""}${x.alterados ? pill("neutro", `${fmtNum(x.alterados)} com quantidade alterada`, "lapis") : ""}${!x.entradas && !x.saidas && !x.alterados ? pill("neutro", "Sem mudanças", "ok") : ""}`;
     return `<tr>
       <td class="mono">${esc(x.nome)}</td><td>${regiaoTag(x.regiao)}</td><td>${x.tipo === "rmdf" ? "RMDF" : usadas ? "Usadas" : "Novas"}</td>

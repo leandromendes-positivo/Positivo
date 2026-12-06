@@ -138,12 +138,12 @@ async function lerRelatorio(arquivo, opcoes = {}) {
   let linhas, assinatura;
   if (b[0] === 0x50 && b[1] === 0x4b) {
     try { linhas = await lerXLSX(buf); } catch (e) { throw new ErroLeitura(`Não consegui abrir a planilha Excel (${e.message}).`); }
-    assinatura = String(buf.byteLength) + ":" + linhas.length;
+    assinatura = JSON.stringify(linhas);
   } else if (b[0] === 0xd0 && b[1] === 0xcf) {
     try { linhas = await lerXLSX(buf); } catch (e) {
       throw new ErroLeitura("Arquivo .xls antigo não pôde ser lido. Use o CSV exportado pelo sistema ou salve como .xlsx.");
     }
-    assinatura = String(buf.byteLength) + ":" + linhas.length;
+    assinatura = JSON.stringify(linhas);
   } else {
     const texto = decodificar(buf);
     linhas = parseCSV(texto, separador(texto));
@@ -176,7 +176,7 @@ async function lerRelatorio(arquivo, opcoes = {}) {
     const j = mapa[campo];
     return j == null || j >= linha.length ? "" : limpar(linha[j]);
   };
-  if (tipo === "rmdf" && !("qtd" in mapa)) throw new ErroLeitura("A planilha RMDF precisa da coluna Qtd ou Quantidade.");
+  if (!("qtd" in mapa)) throw new ErroLeitura("A planilha precisa da coluna Qtd ou Quantidade. Nenhum saldo foi atualizado.");
   const itens = [];
   let lidas = 0, ignoradas = 0, datasRuins = 0;
   for (let r = iCab + 1; r < linhas.length; r++) {
@@ -186,7 +186,8 @@ async function lerRelatorio(arquivo, opcoes = {}) {
     const tecNome = val(linha, "tecnico");
     const mat = codigoMaterial(val(linha, "mat"));
     const brutoQtd=val(linha,"qtd");
-    const qtd = tipo==='rmdf' ? (brutoQtd ? Number(brutoQtd.replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.')) : NaN) : parseQtd(brutoQtd,1);
+    const qtd = brutoQtd ? Number(brutoQtd.replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.')) : NaN;
+    if(tipo!=='rmdf'&&tecNome&&mat&&(!Number.isSafeInteger(qtd)||qtd<0))throw new ErroLeitura(`Quantidade inválida na linha ${r+1}. Informe quantidade inteira (zero para saldo zerado). Nenhum saldo foi atualizado.`);
     if(mat&&qtd>0&&(!tecNome||/^(sem nome|nao informado|n\/a|null|undefined|-+)$/.test(normBusca(tecNome))))throw new ErroLeitura(`A linha ${r+1} tem uma peça sem nome de técnico válido. Corrija a planilha antes de importar. Nenhum saldo foi atualizado.`);
     if(tipo==='rmdf'&&(!tecNome||!mat||!Number.isSafeInteger(qtd)||qtd<=0))throw new ErroLeitura(`Revise técnico, material e quantidade inteira positiva na linha ${r+1} do RMDF. Nenhum saldo foi atualizado.`);
     if (!tecNome || !mat || qtd <= 0) { ignoradas++; continue; }

@@ -79,13 +79,13 @@ function tabelaLinhasNovas(t) {
   const linhas = [...t.novasLinhas].sort((a, b) => b.qtd - a.qtd);
   if (!linhas.length) return `<p class="nota">Sem peças novas no relatório.</p>`;
   return `<table class="tabela compacta interna">
-    <thead><tr><th>Material</th><th>Tipo</th><th class="num">Qtd</th><th class="num">Linhas</th><th>Com o técnico</th></tr></thead>
+    <thead><tr><th>Material</th><th>Tipo</th><th class="num">Qtd</th><th class="num">Linhas</th><th>Com o técnico</th>${podeAdministrar()?'<th>Extravio</th>':''}</tr></thead>
     <tbody>${linhas.slice(0, 200).map((n) => `<tr class="${n.conta ? "" : "apagado"}">
       <td><span class="mat"><span class="mono">${esc(n.mat)}</span>${esc(n.desc)}</span></td>
       <td>${tagTipoEnvio(n.tipoEnvio)}${n.conta ? "" : ` <small>não conta no limite</small>`}</td>
       <td class="num"><strong>${fmtNum(n.qtd)}</strong></td>
       <td class="num">${fmtNum(n.linhas)}</td>
-      <td class="nowrap">${marcadorTempoPeca(n, 'novas')}<small class="sub-celula">Desde ${fmtData(n.contagemDesde)}</small></td>
+      <td class="nowrap">${marcadorTempoPeca(n, 'novas')}<small class="sub-celula">Desde ${fmtData(n.contagemDesde)}</small></td>${podeAdministrar()&&typeof checkboxExtravio==='function'?`<td>${checkboxExtravio(n,'novas')}</td>`:''}
     </tr>`).join("")}</tbody></table>${linhas.length > 200 ? `<p class="nota">Mostrando 200 de ${fmtNum(linhas.length)} materiais. Exporte para ver todos.</p>` : ""}`;
 }
 

@@ -280,6 +280,43 @@ service cloud.firestore {
     }
     match /envios_aniversarios/{id} { allow read: if administrador(); allow write: if false; }
 
+
+    // O extravio não altera a foto de estoque; revisões ficam em acervo imutável.
+    function extravioValido(d,id) {
+      return d.keys().hasAll(['id','referencia','tipo','tid','regiao','mat','nome','descricao','qtdOrigem','nf','remessa','chamado','desde','episodio','ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em'])
+        && d.keys().hasOnly(['id','referencia','tipo','tid','regiao','mat','nome','descricao','qtdOrigem','nf','remessa','chamado','desde','episodio','ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em'])
+        && d.id == id && id.matches('^[0-9a-f]{64}$')
+        && d.referencia is string && d.referencia.size() > 0 && d.referencia.size() <= 1500
+        && d.tipo in ['novas','usadas','rmdf'] && d.regiao in ['PR','SC','RS']
+        && d.tid is string && d.tid.size() > 0 && d.tid.size() <= 200
+        && d.mat is string && d.mat.size() > 0 && d.mat.size() <= 120
+        && d.nome is string && d.nome.size() <= 200 && d.descricao is string && d.descricao.size() <= 500
+        && d.nf is string && d.nf.size() <= 120 && d.remessa is string && d.remessa.size() <= 120 && d.chamado is string && d.chamado.size() <= 120
+        && d.desde is string && d.desde.size() <= 40 && d.episodio is string && d.episodio.size() <= 80
+        && d.ativo is bool && d.qtdOrigem is int && d.qtdOrigem > 0 && d.qtd is int && d.qtd > 0 && d.qtd <= d.qtdOrigem
+        && d.valorCentavos is int && d.valorCentavos > 0 && d.valorCentavos <= 9999999999 && d.desconto in ['sim','nao']
+        && d.observacao is string && d.observacao.size() <= 500 && (d.ativo || d.observacao.size() > 0)
+        && d.versao is int && d.evento is string && d.evento.matches('^[a-f0-9-]{36}$')
+        && porValido(d.por) && d.em == request.time;
+    }
+    match /extravios/{id} {
+      allow read: if administrador();
+      allow create: if administrador() && extravioValido(request.resource.data,id)
+        && request.resource.data.versao == 1
+        && getAfter(/databases/$(database)/documents/historico_extravios/$(request.resource.data.evento)).data == request.resource.data;
+      allow update: if administrador() && extravioValido(request.resource.data,id)
+        && request.resource.data.versao == resource.data.versao + 1
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ativo','qtd','valorCentavos','desconto','observacao','versao','evento','por','em'])
+        && getAfter(/databases/$(database)/documents/historico_extravios/$(request.resource.data.evento)).data == request.resource.data;
+      allow delete: if false;
+    }
+    match /historico_extravios/{id} {
+      allow read: if administrador();
+      allow create: if administrador() && request.resource.data.evento == id && extravioValido(request.resource.data,request.resource.data.id)
+        && getAfter(/databases/$(database)/documents/extravios/$(request.resource.data.id)).data == request.resource.data;
+      allow update, delete: if false;
+    }
+
     match /ferias/{id} {
       allow read: if autorizado();
       allow create: if administrador() && feriasValidas(request.resource.data)

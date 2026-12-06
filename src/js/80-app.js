@@ -23,6 +23,7 @@ const PAGINAS = {
   usadas: { titulo: "Peças usadas", icone: "retorno", render: renderUsadas },
   consulta: { titulo: "Consulta de peças", nav: "Consulta avançada", icone: "busca", render: renderConsulta },
   inventario: { titulo: "Histórico de inventário", icone: "caixa", render: renderInventario },
+  extravios: { admin:true, titulo: "Peças perdidas", icone: "alerta", render: renderExtravios, depois: prepararExtravios },
   rmdf: { titulo: 'Peças RMDF', icone: 'retorno', render: renderRmdf },
   estoque: { titulo: "Estoque de novas", icone: "caixa", render: renderEstoque },
   tecnicos: { titulo: "Técnicos", icone: "pessoas", render: renderTecnicos },
@@ -140,7 +141,7 @@ function atualizarMoldura() {
   const titulo = document.getElementById("titulo");
   titulo.closest('.topo').dataset.pagina = UI.pagina;
   const grupo = document.getElementById('topo-grupo');
-  grupo.textContent = ['ferias','colaboradores','aniversariantes','cadastros-ferias'].includes(UI.pagina) ? 'Gestão de pessoas' : p.admin ? 'Administração' : UI.pagina === 'conta' ? 'Minha conta' : ['consulta', 'inventario', 'relatorios'].includes(UI.pagina) ? 'Análises e consultas' : ['estoque', 'tecnicos'].includes(UI.pagina) ? 'Recursos' : 'Monitoramento';
+  grupo.textContent = ['ferias','colaboradores','aniversariantes','cadastros-ferias'].includes(UI.pagina) ? 'Gestão de pessoas' : p.admin ? 'Administração' : UI.pagina === 'conta' ? 'Minha conta' : ['consulta', 'inventario', 'extravios', 'relatorios'].includes(UI.pagina) ? 'Análises e consultas' : ['estoque', 'tecnicos'].includes(UI.pagina) ? 'Recursos' : 'Monitoramento';
   const marca = document.getElementById('topo-icone'), simbolo = UI.tid ? 'pessoa' : p.icone;
   if (marca.dataset.icone !== simbolo) { marca.innerHTML = icone(simbolo); marca.dataset.icone = simbolo; }
   const tituloTexto = UI.tid && D && D.mapa.get(UI.tid) ? "Ficha do técnico" : p.titulo;
@@ -231,6 +232,9 @@ const ACOES = {
   "consulta-responsavel": (el) => { estadoConsulta().filtros.tid = el.dataset.tid; estadoConsulta().visao = 'pecas'; estadoConsulta().pagina = 1; renderizar(true); },
   "consulta-exportar": () => exportarConsulta(),
   "consulta-classificar": (el) => modalClassificarSaida(el.dataset.k),
+  "extravio-editar": el=>editarExtravio(el.dataset.id),
+  "extravio-exportar": ()=>exportarExtravios(),
+  "extravio-recarregar": async()=>{await carregarExtravios();mudou();renderizar(true);},
   "painel-usadas": (el) => {
     Object.assign(UI.us, { aba: "pendentes", status: el.dataset.status || "todas", faixa: null, tid: "", regiao: "", busca: "", pagina: 1 });
     UI.us.sel.clear(); irPara("usadas");
@@ -334,6 +338,7 @@ const ACOES = {
     else if (alvo === "ficha") UI.ficha.pagina = p;
     else if (alvo === "consulta") estadoConsulta().pagina = p;
     else if (alvo === "inventario") UIinventario.pagina = p;
+    else if (alvo === "extravio") UIextravio.pagina = p;
     else if (alvo === "relatorios") UIrelatorios.pagina = p;
     renderizar(true);
   },
@@ -359,7 +364,8 @@ const ACOES = {
   'reativar-tecnico': el=>modalExcluirTecnico(el.dataset.tid,true),
   "aba-ficha": (el) => { UI.ficha.aba = el.dataset.aba; UI.ficha.pagina = 1; renderizar(true); },
   "tentar-importar": () => executarImportacao(),
-  "limpar-fila": () => { UI.im.fila = []; renderizar(true); },
+  "limpar-fila": () => { UI.im.fila = []; UI.im.erro=null; renderizar(true); },
+  "remover-arquivo-fila": el=>{UI.im.fila.splice(Number(el.dataset.n),1);UI.im.erro=null;renderizar(true);},
   desfazer: async (el) => {
     exigirAdministrador();if(UI.im.processando||UI.im.revertendo)return;
     const imp = E.importacoes.find((i) => i.id === el.dataset.id);
@@ -390,6 +396,7 @@ const ACOES = {
 };
 
 const MUDANCAS = {
+  "extravio-marcar": el=>selecionarExtravio(el),
   "ranking-regiao": (el) => { UIranking.regiao = el.value; renderizar(true); },
   "consulta-ordem": (el) => { estadoConsulta().ordem = el.value; estadoConsulta().pagina = 1; renderizar(true); },
   "previsao-item": async el => {

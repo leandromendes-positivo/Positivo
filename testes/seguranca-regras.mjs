@@ -40,6 +40,17 @@ try {
  await assertFails(dono.doc('pessoas/123').delete());
  await assertFails(dono.doc('envios_aniversarios/2026-12-06').set({estado:'enviado'}));
 
+
+ const perdaId='a'.repeat(64),e1='00000000-0000-4000-8000-000000000001',e2='00000000-0000-4000-8000-000000000002';
+ const perda={id:perdaId,referencia:'referencia-teste',tipo:'usadas',tid:'ANA',regiao:'PR',mat:'100',nome:'Pessoa fictícia',descricao:'Peça fictícia',qtdOrigem:3,nf:'',remessa:'',chamado:'',desde:'2026-12-06',episodio:'L1',ativo:true,qtd:2,valorCentavos:5680,desconto:'nao',observacao:'',versao:1,evento:e1,por,em:stamp()};
+ await assertFails(dono.doc('extravios/'+perdaId).set(perda));
+ const lotePerda=dono.batch();lotePerda.set(dono.doc('extravios/'+perdaId),perda);lotePerda.set(dono.doc('historico_extravios/'+e1),perda);await assertSucceeds(lotePerda.commit());
+ await assertSucceeds(dono.doc('extravios/'+perdaId).get());await assertFails(operador.doc('extravios/'+perdaId).get());await assertFails(operador.collection('extravios').get());
+ await assertFails(dono.doc('extravios/'+perdaId).delete());await assertFails(dono.doc('historico_extravios/'+e1).delete());await assertFails(dono.doc('extravios/'+perdaId).update({valorCentavos:1}));
+ const revisaoPerda={...perda,desconto:'sim',versao:2,evento:e2,em:stamp()};
+ const loteRevisao=dono.batch();loteRevisao.set(dono.doc('extravios/'+perdaId),revisaoPerda);loteRevisao.set(dono.doc('historico_extravios/'+e2),revisaoPerda);await assertSucceeds(loteRevisao.commit());
+ await assertSucceeds(dono.doc('historico_extravios/'+e1).get());await assertFails(operador.doc('historico_extravios/'+e1).get());
+
  // E-mail/telefone do técnico são contatos operacionais, sem vínculo com usuários.
  await assertSucceeds(dono.doc('cadastro/tecnicos').set({t:{tecnico1:{nome:'Técnico fictício',email:'tecnico@empresa.com',telefone:'41999999999'}}}));
  for(const provedor of ['google.com','microsoft.com']) {

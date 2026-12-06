@@ -128,7 +128,7 @@ function criarDbFirestore(fs) {
       where: (f, op, v) => consulta(q.where(f, op, v)),
       orderBy: (f, dir = "asc") => consulta(q.orderBy(f, dir)),
       limit: (n) => consulta(q.limit(n)),
-      get: () => proteger(q.get().then(snapConsulta)),
+      get: (op) => proteger(q.get(op).then(snapConsulta)),
       onSnapshot: (next, erro) => q.onSnapshot((s) => next(snapConsulta(s)), (e) => erro && erro(erroFirestore(e))),
     };
   }
@@ -136,7 +136,7 @@ function criarDbFirestore(fs) {
     const ref = fs.doc(caminho);
     return {
       id: ref.id, path: caminho,
-      get: () => proteger(ref.get().then(snapDoc)),
+      get: (op) => proteger(ref.get(op).then(snapDoc)),
       set: (dados) => proteger(ref.set(codificarFS(dados))),
       // como no banco do Claude: objetos aninhados se fundem, listas são trocadas
       update: (dados) => proteger(ref.set(codificarFS(dados), { merge: true })),

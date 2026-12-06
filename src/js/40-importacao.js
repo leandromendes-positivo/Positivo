@@ -24,7 +24,7 @@ function dividirEmPartes(linhas) {
 }
 
 /** Calcula a nova foto de uma planilha e o que mudou em relação à anterior. */
-function compararFoto(lido, hoje, agoraS, lote, foto = E) {
+function compararFoto(lido, hoje, agoraS, lote, foto = E, extravios = []) {
   const R = lido.regiao;
   if (lido.tipo === "usadas" || lido.tipo === 'rmdf') {
     const anteriores = new Map((foto[lido.tipo] || []).filter((u) => u.regiao === R).map((u) => [u.k, u]));
@@ -40,22 +40,31 @@ function compararFoto(lido, hoje, agoraS, lote, foto = E) {
       if (ant) mantidos++; else entradas++;
       novas.push({
         k, tid: idSeguro(it.tecChave), regiao: R, nf: it.nf, remessa: it.remessa, mat: it.mat,
-        chamado: it.chamado, dataFT: it.dataFT, qtd: it.qtd, desde: ant ? ant.desde : hoje,
+        chamado: it.chamado, dataFT: it.dataFT, qtd: it.qtd, desde: ant ? ant.desde : hoje, episodio: ant ? ant.episodio || '' : lote, perdaBaixada: ant?.perdaBaixada || 0,
         qtdUso: Math.max(it.qtd, ant ? ant.qtdUso || ant.qtd : 0),
         matSol: it.matSol && it.matSol !== it.mat ? it.matSol : "",
       });
     }
     const quantidades = new Map(novas.map((u) => [u.k, u.qtd]));
     const saidas = [...anteriores.values()].map((u) => ({ ...u, qtd: Math.max(0, u.qtd - (quantidades.get(u.k) || 0)), qtdUso: u.qtdUso || u.qtd })).filter((u) => u.qtd > 0);
-    const devolvidas = saidas.map((u) => [
-      u.k, u.tid, u.mat, u.chamado, u.dataFT || "", u.qtd, agoraS,
+    const perdas = new Map(extravios.filter(p=>p.ativo).map(p=>[p.referencia,p]));
+    const saidasPerdidas = [];
+    const porChave = new Map(novas.map(u=>[u.k,u]));
+    for(const u of saidas){
+      if(typeof referenciaExtravio !== 'function')continue;
+      const p=perdas.get(referenciaExtravio(u,lido.tipo)),qtd=Math.min(u.qtd,Math.max(0,(p?.qtd||0)-(u.perdaBaixada||0)));
+      if(qtd>0){saidasPerdidas.push({id:p.id,qtd,tipo:lido.tipo,regiao:R,mat:u.mat,tid:u.tid,k:u.k});const atual=porChave.get(u.k);if(atual)atual.perdaBaixada=(u.perdaBaixada||0)+qtd;}
+      u.qtdDevolvida=u.qtd-qtd;
+    }
+    const devolvidas = saidas.filter(u=>(u.qtdDevolvida??u.qtd)>0).map((u) => [
+      u.k, u.tid, u.mat, u.chamado, u.dataFT || "", u.qtdDevolvida ?? u.qtd, agoraS,
       Math.max(0, diffDias((u.dataFT || u.desde).slice(0, 10), hoje)), R, lote,
       u.qtdUso, prazoDoTecnico(u.tid), u.desde, u.nf || "", u.remessa || "",
       ...(lido.tipo === 'rmdf' ? ['rmdf'] : []),
     ]);
     return {
-      linhas: novas, devolvidas, movimentos: [],
-      resumo: { entradas, mantidos, saidas: saidas.length, saidasQtd: somar(saidas, (u) => u.qtd), qtd: somar(novas, (u) => u.qtd), itens: novas.length },
+      linhas: novas, devolvidas, movimentos: [], saidasPerdidas,
+      resumo: { entradas, mantidos, saidas: saidas.length, saidasQtd: somar(saidas, (u) => u.qtd), saidasPerdidasQtd: somar(saidasPerdidas,p=>p.qtd), saidasDevolvidasQtd: somar(devolvidas,d=>d[5]), qtd: somar(novas, (u) => u.qtd), itens: novas.length },
     };
   }
   // novas: agrega por técnico + material + tipo de envio
@@ -72,7 +81,7 @@ function compararFoto(lido, hoje, agoraS, lote, foto = E) {
     let a = agg.get(chave);
     if (!a) {
       const ant = anteriores.get(chave);
-      agg.set(chave, (a = { tid, regiao: R, mat: it.mat, tipoEnvio: it.tipoEnvio, qtd: 0, linhas: 0, desde: ant ? ant.desde : primeiraObservacao.get(`${tid}|${it.mat}`) || hoje }));
+      agg.set(chave, (a = { tid, regiao: R, mat: it.mat, tipoEnvio: it.tipoEnvio, qtd: 0, linhas: 0, desde: ant ? ant.desde : primeiraObservacao.get(`${tid}|${it.mat}`) || hoje, episodio: ant ? ant.episodio || '' : lote }));
     }
     a.qtd += it.qtd;
     a.linhas++;
@@ -164,7 +173,7 @@ async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, 
  * Importa um conjunto de planilhas já lidas.
  * aoProgresso(texto) recebe mensagens para a tela.
  */
-async function importarLote(lidos, aoProgresso = () => {}) {
+async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   exigirAdministrador();
   const hoje = hojeISO();
   const agoraS = agoraISO();
@@ -173,12 +182,12 @@ async function importarLote(lidos, aoProgresso = () => {}) {
   const avisos = [];
 
   // Capture uma foto consistente, independente das atualizações do listener.
-  const indiceBase = structuredClone((Armazem.online ? await Armazem.ler('dados/indice') : E.indice) || { arquivos: {}, anterior: {} });
+  const indiceBase = structuredClone((Armazem.online ? await Armazem.ler('dados/indice',{servidor:true}) : E.indice) || { arquivos: {}, anterior: {} });
   const fotoBase = { usadas: E.usadas, novas: E.novas, rmdf: E.rmdf||[] };
   if (Armazem.online) {
     aoProgresso('Conferindo o estoque anterior…');
     const entradas = Object.entries(indiceBase.arquivos || {}).filter(([,ent]) => ent && ent.gen);
-    const listas = await Promise.all(entradas.map(([chave,ent]) => lerArquivoDoIndice(chave,ent)));
+    const listas = await Promise.all(entradas.map(([chave,ent]) => lerArquivoDoIndice(chave,ent,true)));
     fotoBase.usadas = []; fotoBase.novas = []; fotoBase.rmdf = [];
     entradas.forEach(([chave],i) => fotoBase[chave.split(':')[0]].push(...listas[i]));
   }
@@ -187,11 +196,12 @@ async function importarLote(lidos, aoProgresso = () => {}) {
   for (const l of lidos) {
     if (!["usadas","novas","rmdf"].includes(l.tipo) || !Object.hasOwn(UFS,l.regiao) || regiaoDesativada(l.regiao)) throw new Error("Tipo ou Centro de Custo inválidos na importação.");
     const chave = `${l.tipo}:${l.regiao}`;
-    if (grupos.has(chave) && l.tipo === "rmdf") throw new Error(`Há mais de uma planilha RMDF de ${l.regiao} no mesmo lote. Selecione somente a relação atual para evitar substituição ambígua.`);
-    if (grupos.has(chave)) avisos.push(`Havia mais de um arquivo de ${l.tipo} de ${l.regiao}; usei "${l.nome}".`);
+    if (grupos.has(chave)) throw new Error(`Há mais de uma planilha de ${l.tipo} do Centro de Custo ${l.regiao}. Remova a duplicada; nenhum saldo foi atualizado.`);
     grupos.set(chave, l);
   }
 
+  const anterioresReenviadas=[...grupos.entries()].filter(([chave,l])=>l.hash&&indiceBase.arquivos?.[chave]?.hash&&indiceBase.anterior?.[chave]?.hash===l.hash&&indiceBase.arquivos[chave].hash!==l.hash).map(([chave,l])=>({chave,nome:l.nome}));
+  if(anterioresReenviadas.length&&!(await opcoes.confirmarAnterior?.(anterioresReenviadas)))throw new Error('O arquivo coincide com uma versão anterior do estoque. Confirme que o relatório é atual antes de substituir os saldos.');
   // técnicos novos e descrições de material
   const novosTecs = {};
   const novosMats = {};
@@ -223,8 +233,10 @@ async function importarLote(lidos, aoProgresso = () => {}) {
   const devolvidas = [];
   const movimentos = [];
   const fotos = new Map();
+  // Falhar com segurança se não for possível consultar perdas registradas antes da conciliação.
+  const extravios = typeof referenciaExtravio === 'function' ? await Armazem.consultar('extravios',{servidor:true}) : [];
   for (const [chave, l] of grupos) {
-    const r = compararFoto(l, hoje, agoraS, lote, fotoBase);
+    const r = compararFoto(l, hoje, agoraS, lote, fotoBase, extravios);
     fotos.set(chave, r);
     resultados.push({ nome: l.nome, regiao: l.regiao, tipo: l.tipo, linhas: l.linhasLidas, avisos: l.avisos, ...r.resumo });
   }
@@ -273,7 +285,7 @@ async function importarLote(lidos, aoProgresso = () => {}) {
 
   aoProgresso("Atualizando o índice…");
   const versao = (indiceBase.versao || 0) + 1;
-  const registro = { em: agoraS, por: E.usuario.id || '', arquivos: resultados, avisos, chaves: [...fotos.keys()], devolvidas: somar(devolvidas,d=>d[5]), desfeito: false,
+  const registro = { extraviosObservados:[...fotos.values()].flatMap(r=>r.saidasPerdidas||[]), em: agoraS, por: E.usuario.id || '', arquivos: resultados, avisos, chaves: [...fotos.keys()], devolvidas: somar(devolvidas,d=>d[5]), desfeito: false,
     cadastroAntes,cadastroImportado,catalogoAntes,catalogoImportado:{...novosMats} };
   aoProgresso('Preparando os saldos individuais dos técnicos…');
   const fotoPortal = {usadas:[...fotoBase.usadas],novas:[...fotoBase.novas],rmdf:[...fotoBase.rmdf]};
@@ -289,6 +301,7 @@ async function importarLote(lidos, aoProgresso = () => {}) {
   E.existe.indice = true;
 
   // a partir daqui a nova foto é a oficial: atualiza a memória
+  if ((E.indice.versao || 0) > versao) { await carregarFotos(E.indice); await carregarHistoricos(); mudou(); return { lote, resultados, avisos, devolvidas: registro.devolvidas }; }
   E.indice = {
     ...E.indice, versao, atualizadoEm: agoraS,
     arquivos: { ...(E.indice.arquivos || {}), ...entradasIndice },

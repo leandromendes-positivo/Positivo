@@ -106,6 +106,7 @@ jobs:
           node testes/tempo-pecas.mjs
           node testes/retirar-to.mjs
           node testes/rmdf-leitura.mjs
+          node testes/extravios-conciliacao.mjs
           node testes/acesso-gerado.mjs
       - name: Testar regras reais de acesso e isolamento
         env:

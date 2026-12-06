@@ -149,7 +149,7 @@ function tabelaUsadasFicha(t, D) {
   return `<div class="barra-filtros"><span class="nota">${plural(lista.length, "linha", "linhas")}, da mais antiga para a mais nova.</span>
     <button class="btn pequeno" data-acao="previsao-tecnico" data-tid="${esc(t.tid)}" data-aba="todos">${icone("calendario")}Previsão para todas</button></div>
     <div class="tabela-rolagem"><table class="tabela">
-    <thead><tr><th>Chamado</th><th>Material</th><th>Data FT</th><th class="num">Dias</th><th>Situação</th><th>Previsão</th><th>Observação</th></tr></thead>
+    <thead><tr><th>Chamado</th><th>Material</th><th>Data FT</th><th class="num">Dias</th><th>Situação</th><th>Previsão</th><th>Observação</th>${podeAdministrar()?'<th>Extravio</th>':''}</tr></thead>
     <tbody>${pagina.map((i) => `<tr>
       <td class="mono">${esc(i.chamado || "—")}</td>
       <td><span class="mat"><span class="mono">${esc(i.mat)}</span>${esc(i.desc)}</span></td>
@@ -157,7 +157,7 @@ function tabelaUsadasFicha(t, D) {
       <td class="num">${marcadorTempoPeca(i)}</td>
       <td>${pillStatus(i, D.cfg)}</td>
       <td>${campoPrevisao(i)}</td>
-      <td><input type="text" class="campo-obs" value="${esc(i.obs)}" placeholder="Anotar…" maxlength="300" data-mudar="obs-item" data-tid="${esc(i.tid)}" data-k="${esc(i.k)}" aria-label="Observação"></td>
+      <td><input type="text" class="campo-obs" value="${esc(i.obs)}" placeholder="Anotar…" maxlength="300" data-mudar="obs-item" data-tid="${esc(i.tid)}" data-k="${esc(i.k)}" aria-label="Observação"></td>${podeAdministrar()&&typeof checkboxExtravio==='function'?`<td>${checkboxExtravio(i,'usadas')}</td>`:''}
     </tr>`).join("")}</tbody></table></div>
     ${paginacao(lista.length, s.pagina, POR_PAGINA, "ficha")}`;
 }

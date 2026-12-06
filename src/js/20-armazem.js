@@ -207,8 +207,8 @@ const Armazem = {
     return p;
   },
 
-  async ler(caminho, { preservarHistorico = false } = {}) {
-    const snap = await this.tentar(() => this.db.doc(caminho).get());
+  async ler(caminho, { preservarHistorico = false, servidor = false } = {}) {
+    const snap = await this.tentar(() => servidor && Acesso.modo === 'firebase' ? this.db.doc(caminho).get({source:'server'}) : this.db.doc(caminho).get());
     const d=snap.exists?snap.data():null;return preservarHistorico?d:documentoOperacional(caminho,d);
   },
   gravar(caminho, dados) { return this.enfileirar(() => this.db.doc(caminho).set(dados)); },
@@ -227,12 +227,12 @@ const Armazem = {
     });
   },
   apagar(caminho) { return this.enfileirar(() => this.db.doc(caminho).delete()); },
-  async consultar(colecao, { onde = [], ordem = null, limite = null, preservarHistorico = false } = {}) {
+  async consultar(colecao, { onde = [], ordem = null, limite = null, preservarHistorico = false, servidor = false } = {}) {
     let q = this.db.collection(colecao);
     for (const [f, op, v] of onde) q = q.where(f, op, v);
     if (ordem) q = q.orderBy(ordem[0], ordem[1] || "asc");
     if (limite) q = q.limit(limite);
-    const snap = await this.tentar(() => q.get());
+    const snap = await this.tentar(() => servidor && Acesso.modo === 'firebase' ? q.get({source:'server'}) : q.get());
     const docs=snap.docs.map(d=>({id:d.id,...d.data()}));return preservarHistorico?docs:documentosOperacionais(colecao,docs);
   },
   ouvirDoc(caminho, cb) {

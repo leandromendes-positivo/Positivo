@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
+const ctx=vm.createContext({E:{usadas:[],novas:[],rmdf:[],extravios:[]},prazoDoTecnico:()=>7,podeAdministrar:()=>true,TextDecoder,TextEncoder,Uint8Array,crypto:webcrypto,window:{},structuredClone});
+for(const f of ['00-util','10-leitura','40-importacao','69-extravios'])vm.runInContext(fs.readFileSync('src/js/'+f+'.js','utf8'),ctx);
+const item={tecChave:'ANA',mat:'100',nf:'1',remessa:'2',chamado:'3',dataFT:'2026-11-20 09:00',qtd:3};
+const foto=(itens,prev=[],perdas=[],lote='L1',tipo='usadas',regiao='PR')=>ctx.compararFoto({tipo,regiao,itens},'2026-12-06','2026-12-06 11:00',lote,{usadas:prev,rmdf:prev,novas:prev},perdas);
+for(const tipo of ['usadas','rmdf']){
+ const primeira=foto([item],[],[],'L1',tipo).linhas;
+ const ref=ctx.referenciaExtravio(primeira[0],tipo),p={id:await ctx.idExtravio(ref),referencia:ref,ativo:true,qtd:2,valorCentavos:5630,desconto:'nao'};
+ assert.match(p.id,/^[0-9a-f]{64}$/);
+ const parcial=foto([{...item,qtd:2}],primeira,[p],'L2',tipo);
+ assert.equal(parcial.linhas[0].qtd,2);assert.equal(parcial.linhas[0].perdaBaixada,1);assert.equal(parcial.devolvidas.length,0);assert.equal(parcial.resumo.saidasPerdidasQtd,1);
+ const fim=foto([],parcial.linhas,[p],'L3',tipo);
+ assert.equal(fim.resumo.saidasPerdidasQtd,1);assert.equal(fim.resumo.saidasDevolvidasQtd,1);assert.equal(fim.devolvidas[0][5],1);
+ assert.equal(fim.linhas.length,0);assert.equal(p.qtd,2);assert.equal(p.valorCentavos,5630);assert.equal(p.desconto,'nao');
+ const volta=foto([{...item,qtd:1}],[],[p],'L4',tipo);
+ assert.notEqual(ctx.referenciaExtravio(volta.linhas[0],tipo),ref,'novo ingresso não herda extravio antigo');
+ assert.equal(foto([],volta.linhas,[p],'L5',tipo).resumo.saidasDevolvidasQtd,1);
+ const outra=foto([item],[],[p],'L1',tipo,'SC').linhas[0];
+ assert.notEqual(ctx.referenciaExtravio(outra,tipo),ref);
+ const normal=foto([{...item,qtd:1}],primeira,[],'L2',tipo);
+ assert.equal(normal.devolvidas[0][5],2);
+}
+const novas={...item,tipoEnvio:'BACKUP'};
+const n1=foto([novas],[],[],'N1','novas').linhas[0];
+const n2=foto([novas],[n1],[],'N2','novas').linhas[0];
+assert.equal(ctx.referenciaExtravio(n1,'novas'),ctx.referenciaExtravio(n2,'novas'));
+assert.notEqual(ctx.referenciaExtravio(n1,'novas'),ctx.referenciaExtravio(foto([novas],[],[],'N3','novas').linhas[0],'novas'));
+assert.equal(ctx.valorExtravioCentavos('56,80'),5680);for(const v of ['0','-1','1,234','texto',''])assert.throws(()=>ctx.valorExtravioCentavos(v));
+const cab='Técnico;Nota Fiscal;Remessa;Material Enviado;Material Enviado Descrição;Chamado;Data FT;Qtd;\n';
+const arq=(q)=>({name:'PR Usadas.csv',arrayBuffer:async()=>Uint8Array.from(Buffer.from(cab+'ANA;1;2;100;Peça;3;20/11/2026;'+q+';')).buffer});
+assert.equal((await ctx.lerRelatorio(arq('0'))).itens.length,0);
+for(const q of ['','ABC','1,5','-1'])await assert.rejects(()=>ctx.lerRelatorio(arq(q)),/Quantidade inválida/);
+console.log('Reconciliação/extravios: parcial, saída total, reingresso, isolamento, valores, zero e quantidades inválidas passaram.');

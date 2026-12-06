@@ -57,7 +57,7 @@ function pessoasLinhas(p){
  return CAMPOS_PESSOAS.flatMap(([grupo,campos])=>campos.map(([k,t])=>({k,t,v:pessoasValor(p,k),grupo})));
 }
 function pessoasFiltradas(){
- return pessoasEquipe().filter(p=>(!UIPessoas.busca||normBusca(p.nome+' '+p.matricula+' '+(p.email||'')+' '+(p.telegram||'')).includes(normBusca(UIPessoas.busca)))&&(!UIPessoas.regiao||p.regiao===UIPessoas.regiao)&&(!UIPessoas.situacao||(UIPessoas.situacao==='ativo')===p.ativo));
+ return pessoasEquipe().filter(p=>(!UIPessoas.busca||normBusca(p.nome+' '+p.matricula+' '+(p.email||'')).includes(normBusca(UIPessoas.busca)))&&(!UIPessoas.regiao||p.regiao===UIPessoas.regiao)&&(!UIPessoas.situacao||(UIPessoas.situacao==='ativo')===p.ativo));
 }
 function pessoasTabela(){
  const lista=pessoasFiltradas();
@@ -65,7 +65,7 @@ function pessoasTabela(){
 }
 function renderPessoas(){
  if(!podeAdministrar())return '<p>Cadastro completo disponível apenas à administração.</p>';
- return '<section class="ferias pessoas-area">'+pessoasMenu('colaboradores')+'<header class="colaboradores-intro"><div><h2>Colaboradores cadastrados</h2><p>Ficha individual, dados profissionais, endereço e matchcode. Os ciclos de férias continuam independentes.</p></div><button class="btn prim" data-pessoa="novo">'+icone('mais')+' Novo colaborador</button></header>'+pessoasAviso()+'<div class="ferias-filtros"><label class="campo"><span>Matchcode · busca instantânea</span><input type="search" data-pessoas-busca value="'+esc(UIPessoas.busca)+'" placeholder="Nome, matrícula, e-mail ou @Telegram"></label><label class="campo"><span>Centro de Custo</span><select data-pessoas-regiao><option value="">Todos</option>'+UFS_FERIAS.map(r=>'<option '+(UIPessoas.regiao===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label class="campo"><span>Situação</span><select data-pessoas-situacao>'+[['','Todos'],['ativo','Ativos'],['inativo','Inativos']].map(([v,t])=>'<option value="'+v+'" '+(UIPessoas.situacao===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label></div><div data-pessoas-tabela>'+pessoasTabela()+'</div></section>';
+ return '<section class="ferias pessoas-area">'+pessoasMenu('colaboradores')+'<header class="colaboradores-intro"><div><h2>Colaboradores cadastrados</h2><p>Ficha individual, dados profissionais, endereço e matchcode. Os ciclos de férias continuam independentes.</p></div><button class="btn prim" data-pessoa="novo">'+icone('mais')+' Novo colaborador</button></header>'+pessoasAviso()+'<div class="ferias-filtros"><label class="campo"><span>Matchcode · busca instantânea</span><input type="search" data-pessoas-busca value="'+esc(UIPessoas.busca)+'" placeholder="Nome, matrícula ou e-mail"></label><label class="campo"><span>Centro de Custo</span><select data-pessoas-regiao><option value="">Todos</option>'+UFS_FERIAS.map(r=>'<option '+(UIPessoas.regiao===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label class="campo"><span>Situação</span><select data-pessoas-situacao>'+[['','Todos'],['ativo','Ativos'],['inativo','Inativos']].map(([v,t])=>'<option value="'+v+'" '+(UIPessoas.situacao===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label></div><div data-pessoas-tabela>'+pessoasTabela()+'</div></section>';
 }
 function renderAniversariantes(){
  if(!podeAdministrar())return '';

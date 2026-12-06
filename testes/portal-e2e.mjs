@@ -64,6 +64,8 @@ try{
  await admin.evaluate(()=>irPara('colaboradores'));
  await admin.waitForFunction(()=>pessoasEquipe().some(p=>p.matricula==='FICHA-EQ'));
  await admin.locator('[data-pessoas-busca]').fill('@tecnico_teste');
+ assert.equal(await admin.locator('[data-pessoa="ficha"][data-id="FICHA-EQ"]').count(),0,'Telegram não participa da busca');
+ await admin.locator('[data-pessoas-busca]').fill('FICHA-EQ');
  await admin.evaluate(()=>prepararPessoas());
  await admin.locator('[data-pessoa="ficha"][data-id="FICHA-EQ"]').click();
  assert.equal(await admin.locator('.ficha-colaborador-modal').count(),1);

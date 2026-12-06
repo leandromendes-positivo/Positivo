@@ -840,3 +840,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 [data-equip-status]{font-size:12px;color:var(--muted);margin:0 0 16px}[data-equip-erro],[data-erro-exclusao-usuario]{color:var(--crit-ink);margin:0}
 .usuario-exclusao-admin .tecnico-relacao-acao{margin:8px 0 0}
 @media(max-width:600px){.cadastro-tecnico-abas button{flex:1;padding:9px 8px}.equipamento-grupo{padding:12px}.equipamento-grupo .campos-2{grid-template-columns:1fr}}
+
+/* Equipamentos na própria ficha, fora do estoque e das cobranças. */
+.ficha-equipamentos{margin:0 0 16px;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:18px}
+.ficha-equipamentos>header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.ficha-equipamentos>header h3{font-size:16px;margin:0 0 5px}.ficha-equipamentos>header p{color:var(--muted);font-size:12px;margin:0}.ficha-equipamentos>header .btn{flex-shrink:0}
+.ficha-equipamentos-grade{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+.ficha-equipamentos-grade article{border:1px solid var(--line);border-radius:7px;padding:13px;min-width:0}
+.ficha-equipamentos-grade h4{font-size:14px;margin:0 0 12px}
+.ficha-equipamentos-grade dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:0}
+.ficha-equipamentos-grade dt{font-size:11px;color:var(--muted);margin-bottom:4px}.ficha-equipamentos-grade dd{font-size:13px;font-weight:600;margin:0;overflow-wrap:anywhere}
+.ficha-equipamentos-nota{margin:12px 0 0}
+@media(max-width:700px){.ficha-equipamentos{padding:12px}.ficha-equipamentos>header{align-items:flex-start;flex-direction:column}.ficha-equipamentos-grade{grid-template-columns:1fr}}

@@ -28,13 +28,19 @@ try{
  });
  // Equipamentos ficam em aba própria e persistem no banco sem misturar estoque.
  await admin.evaluate(()=>irPara('tecnicos',{tid:'ANA_PORTAL'}));
- await admin.locator('.ficha-acoes [data-acao="editar-tecnico"]').click();
- await admin.locator('[data-tec-aba="equipamentos"]').click();
+ const fichaEquip=admin.locator('[data-ficha-equipamentos="ANA_PORTAL"]');await fichaEquip.waitFor();
+ await fichaEquip.getByText('Nenhum equipamento cadastrado.',{exact:false}).waitFor();
+ await fichaEquip.locator('[data-acao="editar-equipamentos-tecnico"]').click();
+ assert.equal(await admin.locator('[data-tec-aba="equipamentos"]').getAttribute('aria-selected'),'true');
  const equipamento=admin.locator('[data-equip-form]');await equipamento.waitFor();
  const dadosEquip={notebook_modelo:'Notebook teste',notebook_armazenamento:'SSD 512 GB',notebook_ti:'0012912',notebook_hostname:'PC-TESTE',celular_modelo:'Celular teste',celular_serial:'000123XYZ'};
  for(const [k,v] of Object.entries(dadosEquip))await equipamento.locator('[name="'+k+'"]').fill(v);
  await admin.locator('[data-equip-salvar]').click();await equipamento.waitFor({state:'detached'});
  assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).notebook.ti),'0012912');
+ await fichaEquip.getByText('0012912',{exact:true}).waitFor();
+ await fichaEquip.getByText('000123XYZ',{exact:true}).waitFor();
+ assert.match(await fichaEquip.innerText(),/SSD 512 GB/);
+
  await admin.evaluate(()=>irPara('usuarios'));
  await admin.locator('[data-acao="novo-acesso-tecnico"]').click();await admin.locator('.modal [name="email"]').fill('ana@empresa.com');await admin.locator('.modal [name="gerarSenha"]').uncheck();await admin.locator('.modal [name="tecnicoId"]').selectOption('PR--ANA_PORTAL');await admin.locator('.modal [data-salvar]').click();
  await admin.waitForFunction(()=>E.usuarios.some(u=>u.email==='ana@empresa.com'&&u.perfil==='tecnico'));

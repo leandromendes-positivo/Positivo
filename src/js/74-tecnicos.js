@@ -122,12 +122,14 @@ function renderFicha(tid) {
       </div>
       ${imagemCabecalho()}
     </section>
+    ${painelEquipamentosFicha(t.tid)}
     <section class="ficha-prazos" aria-label="Prazos de devolução do técnico">${icone('relogio')}<div><h3>Prazos de devolução</h3><p>${LOCALIDADES[t.localidade] || LOCALIDADES[""]} · A regra pessoal prevalece sobre a geral.</p></div><dl>${[['usadas','Usadas e RMDF',t.prazo,t.cad.prazoUsadas],['novas','Novas',t.prazoNovas,t.cad.prazoNovas]].map(([tipo,nome,dias,proprio]) => `<div><dt>${nome}</dt><dd>${dias} dias <small>${prazoValido(proprio) !== null ? 'Personalizado' : 'Regra geral'}</small></dd></div>`).join('')}</dl><button class="btn pequeno" data-acao="editar-prazos" data-tid="${esc(t.tid)}">${icone('ajustes')}Alterar prazos</button></section>
     ${kpis}
     <div class="abas" role="tablist">${abas.map(([id, rot, n]) => `<button role="tab" class="aba${s.aba === id ? " ativa" : ""}" data-acao="aba-ficha" data-aba="${id}">${rot}<span class="contador">${fmtNum(n)}</span></button>`).join("")}</div>
     <div class="ficha-corpo">${corpo}</div>`;
   // textos livres entram por textContent depois da renderização
   UI.posRender = () => {
+    if(podeAdministrar())prepararFichaEquipamentos(t.tid);
     const obs = document.querySelector(".ficha-obs");
     if (obs) obs.textContent = t.obs;
     document.querySelectorAll(".linha-tempo li").forEach((li, i) => {

@@ -36,7 +36,7 @@ async function salvarEquipamentosTecnico(tid,campos,versao){
 function formularioEquipamentosTecnico(){
  return '<section class="cadastro-tecnico-painel" id="tec-painel-equip" role="tabpanel" aria-labelledby="tec-tab-equip" data-tec-painel="equipamentos" hidden><div class="equipamentos-intro"><h3>Equipamentos corporativos</h3><p>Registre os equipamentos sob responsabilidade deste técnico. Os dados não são substituídos por novas planilhas de peças.</p></div><p data-equip-status role="status">Selecione a aba para consultar.</p><button type="button" class="btn pequeno" data-equip-recarregar hidden>Tentar novamente</button><form class="form" data-equip-form hidden>'+Object.entries(CAMPOS_EQUIPAMENTOS).map(([tipo,campos])=>'<fieldset class="equipamento-grupo"><legend>'+(tipo==='notebook'?'Notebook':'Celular')+'</legend><div class="campos-2">'+campos.map(([k,rotulo,max,placeholder])=>'<label class="campo"><span>'+esc(rotulo)+'</span><input type="text" name="'+tipo+'_'+k+'" maxlength="'+max+'" autocomplete="off" placeholder="'+esc(placeholder)+'"></label>').join('')+'</div></fieldset>').join('')+'<p class="nota">Campos não informados podem ficar em branco. Identificadores são armazenados como texto, inclusive zeros à esquerda.</p><p role="alert" data-equip-erro></p></form></section>';
 }
-function prepararEquipamentosTecnico(m,tid){
+function prepararEquipamentosTecnico(m,tid,abaInicial='geral'){
  const form=m.el.querySelector('[data-equip-form]'),status=m.el.querySelector('[data-equip-status]'),retry=m.el.querySelector('[data-equip-recarregar]'),save=m.el.querySelector('[data-equip-salvar]'),geral=m.el.querySelector('[data-salvar]'),abas=[...m.el.querySelectorAll('[data-tec-aba]')];
  let versao=0,carregado=false,carregando=false,salvando=false;
  const carregar=async()=>{
@@ -63,10 +63,44 @@ function prepararEquipamentosTecnico(m,tid){
   if(!carregado||salvando||!form.reportValidity())return;
   const dados=Object.fromEntries(Object.entries(CAMPOS_EQUIPAMENTOS).map(([tipo,campos])=>[tipo,Object.fromEntries(campos.map(([k])=>[k,form.elements[tipo+'_'+k].value]))]));
   const erro=form.querySelector('[data-equip-erro]');erro.textContent='';salvando=true;save.disabled=true;
-  try{await salvarEquipamentosTecnico(tid,dados,versao);versao++;toast('Equipamentos salvos.');m.fechar();}
+  try{await salvarEquipamentosTecnico(tid,dados,versao);versao++;toast('Equipamentos salvos.');m.fechar();if(UI.pagina==='tecnicos'&&UI.tid===tid)renderizar(true);}
   catch(e){erro.textContent=e.code==='permission-denied'||e.code==='sem_permissao'?'Não foi possível salvar. Confira as permissões de administrador.':e.message;}
   finally{salvando=false;if(m.el.isConnected)save.disabled=!carregado;}
  };
  save.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
- selecionar('geral');
+ selecionar(abaInicial==='equipamentos'?'equipamentos':'geral');
+}
+
+
+// Consulta direta na ficha. Requisições simultâneas compartilham apenas a leitura em andamento.
+const leiturasEquipamentosFicha=new Map();
+function painelEquipamentosFicha(tid){
+ if(!podeAdministrar())return '';
+ return '<section class="ficha-equipamentos" aria-label="Cadastro de equipamentos do técnico" data-ficha-equipamentos="'+esc(tid)+'"><header><div><h3>Cadastro de equipamentos do técnico</h3><p>Notebook e celular corporativos sob responsabilidade deste técnico.</p></div><button type="button" class="btn pequeno" data-acao="editar-equipamentos-tecnico" data-tid="'+esc(tid)+'">'+icone('lapis')+' Cadastrar / editar equipamentos</button></header><div class="ficha-equipamentos-dados" data-ficha-equip-dados aria-live="polite" aria-busy="true"><p class="nota">Consultando equipamentos...</p></div></section>';
+}
+function resumoEquipamentosFicha(d){
+ const grupos=Object.entries(CAMPOS_EQUIPAMENTOS);
+ const preenchido=grupos.some(([tipo,campos])=>campos.some(([k])=>!!d?.[tipo]?.[k]));
+ return '<div class="ficha-equipamentos-grade">'+grupos.map(([tipo,campos])=>'<article><h4>'+(tipo==='notebook'?'Notebook corporativo':'Celular corporativo')+'</h4><dl>'+campos.map(([k,rotulo])=>'<div><dt>'+esc(rotulo)+'</dt><dd>'+esc(d?.[tipo]?.[k]||'Não informado')+'</dd></div>').join('')+'</dl></article>').join('')+'</div><p class="nota ficha-equipamentos-nota">'+(preenchido?(d?.atualizadoEm?'Última atualização: '+esc(fmtDataHora(d.atualizadoEm)):'Dados cadastrados.'):'Nenhum equipamento cadastrado. Utilize Cadastrar / editar equipamentos para preencher os dados.')+'</p>';
+}
+async function prepararFichaEquipamentos(tid,forcar=false){
+ if(!podeAdministrar())return;
+ const painel=document.querySelector('[data-ficha-equipamentos]');
+ if(!painel||painel.dataset.fichaEquipamentos!==tid)return;
+ const alvo=painel.querySelector('[data-ficha-equip-dados]'),uid=identidadeAtual().uid,chave=uid+'|'+tid;
+ if(forcar){alvo.setAttribute('aria-busy','true');alvo.innerHTML='<p class="nota">Consultando equipamentos...</p>';}
+ let leitura=leiturasEquipamentosFicha.get(chave);
+ if(!leitura||forcar){
+  leitura=Armazem.ler('equipamentos_tecnicos/'+tid,{servidor:true});
+  leiturasEquipamentosFicha.set(chave,leitura);
+  const limpar=()=>{if(leiturasEquipamentosFicha.get(chave)===leitura)leiturasEquipamentosFicha.delete(chave);};
+  leitura.then(limpar,limpar);
+ }
+ const vigente=()=>painel.isConnected&&podeAdministrar()&&identidadeAtual().uid===uid&&painel.dataset.fichaEquipamentos===tid;
+ try{
+  const dados=await leitura;
+  if(vigente())alvo.innerHTML=resumoEquipamentosFicha(dados);
+ }catch(e){
+  if(vigente())alvo.innerHTML='<p role="alert" class="nota">Não foi possível consultar os equipamentos. Verifique a conexão e as permissões.</p><button type="button" class="btn pequeno" data-acao="recarregar-equipamentos-tecnico" data-tid="'+esc(tid)+'">Tentar novamente</button>';
+ }finally{if(vigente())alvo.setAttribute('aria-busy','false');}
 }

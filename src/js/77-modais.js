@@ -29,7 +29,11 @@ function modalCobrar(tid, aba = "cobrar", itensEscolhidos = null, canalInicial =
   if (!t) return;
   let itens = itensEscolhidos || (aba === 'novas' ? novasParaCobranca(t) : aba === 'rmdf' ? t.rmdf : itensDaAba(t, aba, D.hoje, 'retornos'));
   if (!itens.length && !itensEscolhidos) itens = t.itensCobrar.length ? t.itensCobrar : t.retornos;
-  if (!itens.length) { toast('Não há peças para esta cobrança.'); return; }
+  itens=itens.filter(i=>pecaCobravelRigorosa(i));
+  if (!itens.length) { toast('Não há peças autorizadas e atuais para esta cobrança.'); return; }
+  const versaoEstoque=E.indice.versao||0;
+  const rigorosa=E.indice.integridade===1||E.integridadeObrigatoria;
+  const conferir=()=>verificarCobrancaNoServidor(tid,itens,versaoEstoque);
   const tipos = new Set(itens.map(i=>i.tipo || 'usadas'));
   const tipo = tipos.size>1 ? 'mistas' : [...tipos][0];
   const lembrete = aba === "vencendo", qtd = somar(itens, i => i.qtd);
@@ -129,6 +133,7 @@ function modalCobrar(tid, aba = "cobrar", itensEscolhidos = null, canalInicial =
   }
   function atualizarContato() {
     if (!el.isConnected) { aoMudar.delete(atualizarContato); return; }
+    try{validarCobrancaAtualRigorosa(tid,itens,versaoEstoque);}catch(e){m.fechar();toast(e.message,'erro');return;}
     const atual = derivar().mapa.get(tid) || t;
     telefone = atual.telefone;
     if (para.value.trim() === emailCadastrado) para.value = String(atual.email || '').trim();
@@ -172,6 +177,7 @@ function modalCobrar(tid, aba = "cobrar", itensEscolhidos = null, canalInicial =
     ocupadoOutlook = true; atualizarOutlook();
     statusOutlook('Criando rascunho no Outlook…');
     try {
+      await conferir();
       if (ultimoRascunho?.dados !== dados || ultimoRascunho?.conta !== conta) {
         ultimoRascunho = { ...await OutlookCobranca.criar(d), dados };
       }
@@ -182,29 +188,35 @@ function modalCobrar(tid, aba = "cobrar", itensEscolhidos = null, canalInicial =
     } catch (e) { janela?.close(); statusOutlook(e.message, true); }
     finally { ocupadoOutlook = false; atualizarOutlook(); }
   });
+  async function abrirLinkVerificado(e,a){if(!rigorosa)return;e.preventDefault();const url=a.getAttribute('href');if(!url)return;
+    const janela=url.startsWith('mailto:')?null:window.open('about:blank','_blank');if(janela)janela.opener=null;
+    try{await conferir();if(!el.isConnected){janela?.close();return;}if(url.startsWith('mailto:'))window.location.href=url;else if(janela)janela.location.replace(url);else toast('Permita a abertura de janelas para continuar.','erro');}catch(err){janela?.close();toast(err.message,'erro');}
+  }
   linkEmail.addEventListener('click', e => {
     atualizarLinks();
     if (!fEmail.reportValidity() || !linkEmail.hasAttribute('href')) { e.preventDefault(); return; }
-    el.querySelector('#cob-form [name="canal"]').value = 'email';
+    el.querySelector('#cob-form [name="canal"]').value = 'email';void abrirLinkVerificado(e,linkEmail);
   });
-  link.addEventListener('click', () => { el.querySelector('#cob-form [name="canal"]').value = 'whatsapp'; });
-  el.querySelector('[data-copiar]').addEventListener('click', () => copiarTexto(ta.value));
+  link.addEventListener('click', e => { el.querySelector('#cob-form [name="canal"]').value = 'whatsapp';void abrirLinkVerificado(e,link); });
+  el.querySelector('[data-outlook-reabrir]').addEventListener('click',e=>void abrirLinkVerificado(e,e.currentTarget));
+  el.querySelector('[data-copiar]').addEventListener('click', async () => {try{await conferir();await copiarTexto(ta.value);}catch(e){toast(e.message,'erro');}});
   el.querySelector('[data-copiar-email]').addEventListener('click', async () => {
     const aviso = el.querySelector('[data-email-copia]'), btn = el.querySelector('[data-copiar-email]');
     if (btn.disabled) return;
     btn.disabled = true;
     try {
-      await copiarEmailFormatado(rascunho());
+      await conferir();await copiarEmailFormatado(rascunho());
       aviso.textContent = 'Modelo copiado com formatação. Cole no corpo da mensagem no Outlook, substituindo o texto preenchido. Nenhum e-mail foi enviado.';
       aviso.dataset.estado = 'ok';
     } catch (e) { aviso.textContent = e.message; aviso.dataset.estado = 'erro'; }
     finally { aviso.hidden = false; btn.disabled = false; }
   });
-  el.querySelector('[data-copiar-email-texto]').addEventListener('click', () => copiarTexto(corpo.value));
+  el.querySelector('[data-copiar-email-texto]').addEventListener('click', async () => {try{await conferir();await copiarTexto(corpo.value);}catch(e){toast(e.message,'erro');}});
   el.querySelector('.cobrar-formatado').addEventListener('toggle', atualizarLinks);
-  el.querySelector('[data-baixar-email]').addEventListener('click', () => {
+  el.querySelector('[data-baixar-email]').addEventListener('click', async () => {
     if (!fEmail.reportValidity()) return;
     try {
+      await conferir();
       const url = URL.createObjectURL(new Blob([rascunhoEmailCobranca(rascunho())], { type: 'message/rfc822' }));
       const a = document.createElement('a'); a.href = url; a.download = `cobranca-positivo-${hojeISO()}.eml`; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -216,7 +228,7 @@ function modalCobrar(tid, aba = "cobrar", itensEscolhidos = null, canalInicial =
     if (btn.disabled || !form.reportValidity()) return;
     const f = new FormData(form); btn.disabled = true;
     try {
-      await registrarCobranca(tid, { canal: f.get('canal'), previsao: '', obs: limpar(f.get('obs')), itens, tipo });
+      await registrarCobranca(tid, { canal: f.get('canal'), previsao: '', obs: limpar(f.get('obs')), itens, tipo, versaoEstoque });
       m.fechar(); toast(f.get('canal')==='email'?'Cobrança formal registrada. Aguardando resposta por e-mail.':'Aviso registrado. Falta formalizar a cobrança por e-mail.');
       if(confirmar)modalConfirmacao(tid,itens.map(i=>i.k));
     } catch (e) { btn.disabled = false; toast(erroAmigavel(e).message, 'erro'); }

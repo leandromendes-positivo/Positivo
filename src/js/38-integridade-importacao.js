@@ -41,7 +41,7 @@ function autorizacoesImportacao(pessoas,ferias,cadastro){
  for(const [tid,lista] of porId){
   if(lista.length!==1){avisos.push('Identificador de técnico compartilhado entre cadastros: '+tid);continue;}
   const p=lista[0];autorizados[chaveAutorizacaoImportacao(tid,p.regiao)]=p.matricula;nomes.set(p.regiao+'|'+p.chave,p);
-  if(!cadastro?.[tid])novos[tid]={nome:p.nome,chave:p.chave,matricula:p.matricula,regiao:p.regiao,tipo:'tecnico',apelido:'',meta:null,telefone:'',email:'',obs:''};
+  if(!cadastro?.[tid])novos[tid]={nome:p.nome,chave:p.chave,matricula:p.matricula,regiao:p.regiao,tipo:'tecnico',apelido:'',meta:null,telefone:'',email:'',obs:''};else if(!cadastro[tid].matricula)novos[tid]={matricula:p.matricula};
  }
  return {autorizados,nomes,novos,avisos};
 }
@@ -89,7 +89,7 @@ function pecaAutorizadaRigorosa(i,autorizados){
 }
 function filtroPecaRigorosa(i,tipo,indice=E.indice){
  if(indice?.integridade!==1)return true;
- return pecaAutorizadaRigorosa(i,indice.autorizados)&&!indice.gruposBloqueados?.[tipo+':'+i.regiao]&&!!i.ref;
+ return !!i.matricula&&pecaAutorizadaRigorosa(i,indice.autorizados)&&!indice.gruposBloqueados?.[tipo+':'+i.regiao]&&!!i.ref;
 }
 function dadosSaidaRigorosa(i,tipo,lote,hoje,agoraS,motivo,qtd,saldoApos){
  return {tipo,tid:String(i.tid||''),matricula:String(i.matricula||''),regiao:String(i.regiao||''),mat:String(i.mat||''),nf:String(i.nf||''),remessa:String(i.remessa||''),chamado:String(i.chamado||''),tipoEnvio:String(i.tipoEnvio||''),dataFT:String(i.dataFT||''),desde:String(i.desde||hoje),k:String(i.k||''),ref:String(i.ref||''),idRef:String(i.idRef||''),episodio:String(i.episodio||''),qtd,qtdOrigem:i.qtd,saldoApos,motivo,status:'pendente',lote,em:agoraS,data:hoje};
@@ -153,7 +153,7 @@ function validarCobrancaAtualRigorosa(tid,itens,versao){
 
 async function verificarCobrancaNoServidor(tid,itens,versao){
  validarCobrancaAtualRigorosa(tid,itens,versao);
- if(Acesso.modo!=='firebase')return true;
+ if(Acesso.modo!=='firebase'||(E.indice?.integridade!==1&&!E.integridadeObrigatoria))return true;
  const [indice,rev]=await Promise.all([Armazem.ler('dados/indice',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);
  if((indice?.versao||0)!==versao||(indice?.integridade===1&&(rev?.revisao||0)!==(indice.revisaoCadastro||0)))throw new Error('O estoque ou a relação de técnicos mudou no servidor. Gere uma nova cobrança.');
  // Também recusa itens que saíram ou deixaram de estar autorizados no índice oficial.

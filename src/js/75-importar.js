@@ -28,7 +28,7 @@ async function receberArquivos(lista) {
   }
   } finally { UI.im.lendo=false; }
   UI.im.fila = fila;
-  UI.im.dataRelatorio='';
+  UI.im.dataRelatorio=Acesso.modo==='firebase'?hojeISO():'';
   renderizar(true);
   if (Acesso.modo!=='firebase'&&fila.every(i=>i.lido && tipoDoNome(i.nome)===i.tipo) && !fila.some(i=>i.tipo==='rmdf')) await executarImportacao();
 }
@@ -54,6 +54,11 @@ async function executarImportacao() {
   if(prontos.length!==s.fila.length){s.erro='Há arquivos com erro ou sem classificação. Corrija ou remova cada arquivo antes de importar o lote completo. Nenhum saldo foi atualizado.';renderizar(true);return;}
   const chaves=prontos.map(i=>i.lido.tipo+':'+i.lido.regiao);
   if(new Set(chaves).size!==chaves.length){s.erro='Há arquivos duplicados para o mesmo tipo e Centro de Custo. Remova o relatório antigo antes de importar. Nenhum saldo foi atualizado.';renderizar(true);return;}
+  if(Acesso.modo==='firebase'||E.indice.integridade===1){
+    const campo=document.querySelector('[data-mudar="data-relatorio-rigoroso"]');
+    if(campo)s.dataRelatorio=campo.value;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(s.dataRelatorio||'')||s.dataRelatorio>hojeISO()||somaDias(s.dataRelatorio,0)!==s.dataRelatorio){s.erro='Informe a data real da exportação dos relatórios (até hoje). Nenhum saldo foi alterado.';renderizar(true);document.querySelector('[data-mudar="data-relatorio-rigoroso"]')?.focus();return;}
+  }
   s.erro=null;
   s.processando = true;
   s.progresso = "Lendo as planilhas…";
@@ -65,17 +70,28 @@ async function executarImportacao() {
       if (el) el.textContent = msg;
     },{dataRelatorio:s.dataRelatorio||'',confirmarIntegridade:({resultados,conferencias,dataRelatorio,avisos})=>confirmar({titulo:'Validar foto integral dos relatórios',texto:'Data real: '+fmtData(dataRelatorio)+'. '+resultados.map(r=>r.regiao+' / '+r.tipo+': '+fmtNum(r.qtd)+' peças aceitas, '+fmtNum(r.ignoradas||0)+' linhas ignoradas'+(r.bloqueado?' (grupo suspenso)':'')).join(' · ')+'. '+conferencias+' saídas/divergências para conferência; nenhuma devolução automática. '+avisos.slice(0,5).join(' · ')+' Confirme somente se a exportação for integral e atual.',ok:'Confirmar foto integral'}),confirmarReentrada:linhas=>confirmar({titulo:'Referências que reapareceram',texto:'Estas referências já saíram ou tiveram quantidade reduzida: '+linhas.slice(0,12).map(i=>i.tecnico+' / '+i.mat+' / '+[i.chamado,i.nf,i.remessa].filter(Boolean).join(' / ')+' / '+i.qtd+' un.').join(' · ')+'. Confira a entrada real no sistema de origem. Não confirme uma planilha antiga.',ok:'Confirmar nova entrada comprovada',perigo:true}),confirmarAnterior:arquivos=>confirmar({titulo:'Confirme a data dos relatórios',texto:'Estes arquivos coincidem com a foto anterior, diferente da atual: '+arquivos.map(a=>a.nome).join(', ')+'. Um arquivo antigo pode reabrir peças já devolvidas. Confirme somente se os arquivos foram exportados novamente e representam o saldo atual.',ok:'Confirmar relatório atual'})});
     s.resultado = r;
-    s.fila = s.fila.filter((i) => !i.lido);
+    if(!r.recuperado)s.fila = s.fila.filter((i) => !i.lido);
+    else s.erro=null;
     const D = derivar();
-    toast(`Importação concluída: ${plural(prontos.length, "planilha", "planilhas")}. ${D.kpi.cobrarTecnicos ? `${plural(D.kpi.cobrarTecnicos, "técnico", "técnicos")} para cobrar.` : "Ninguém para cobrar."}`);
+    if(r.recuperado)toast('Importação anterior confirmada. Confira a fila antes de iniciar outro lote.','info');
+    else toast(`Importação concluída: ${plural(prontos.length, "planilha", "planilhas")}. ${D.kpi.cobrarTecnicos ? `${plural(D.kpi.cobrarTecnicos, "técnico", "técnicos")} para cobrar.` : "Ninguém para cobrar."}`);
   } catch (e) {
     console.error(e);
-    s.erro = erroAmigavel(e).message;
+    s.erro = mensagemErroImportacao(e,s.progresso);
   }
   s.processando = false;
   renderizar(true);
 }
 
+function mensagemErroImportacao(e,etapa=''){
+ if(e?.amigavel)return e.message;
+ const codigo=e?.original?.code||e?.code||'';
+ if(!codigo)return e?.message||'Falha inesperada ao validar a importação.';
+ if(['permission-denied','unauthenticated','sem_permissao'].includes(codigo))return 'O Firebase recusou a operação na etapa: '+etapa+'. Verifique a sessão e as permissões. Nenhum lote não confirmado foi considerado concluído.';
+ if(['unavailable','deadline-exceeded','resource_exhausted'].includes(codigo))return 'Falha de comunicação com o banco na etapa: '+etapa+'. Tente novamente; o sistema verifica o recibo antes de repetir uma gravação.';
+ if(['aborted','failed-precondition'].includes(codigo))return 'O banco não confirmou a transação na etapa: '+etapa+'. Confira se houve outra importação ou alteração cadastral. '+(e.message||'');
+ return 'Falha na etapa: '+etapa+'. '+(e.message||erroAmigavel(e).message)+' ('+codigo+')';
+}
 function zonaSoltar(grande) {
   return `<label class="zona-soltar${grande ? " grande" : ""}" data-zona>
     ${icone("upload")}
@@ -117,7 +133,7 @@ function cartaoFila() {
   const s = UI.im;
   const pendentes = s.fila.filter((i) => !i.lido);
   const novos=Acesso.modo==='firebase'?[]:[...new Map(s.fila.flatMap(i=>i.lido?.itens||[]).filter(i=>!E.cadastro[idSeguro(i.tecChave)]).map(i=>[i.tecChave,i.tecNome])).values()];
-  return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${Acesso.modo==='firebase'?`<label class="campo"><span>Data real da exportação (mesma para todos os arquivos do lote)</span><input type="date" data-mudar="data-relatorio-rigoroso" value="${esc(s.dataRelatorio||'')}" max="${hojeISO()}" required><small>Use a data da foto integral exportada do sistema de origem. Não use arquivos parciais.</small></label>`:''}${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e os Centros de Custo antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
+  return cartao(pendentes.length ? "Confira antes de importar" : "Prontas para importar", `${Acesso.modo==='firebase'?`<label class="campo"><span>Data real da exportação (mesma para todos os arquivos do lote)</span><input type="date" data-mudar="data-relatorio-rigoroso" value="${esc(s.dataRelatorio||'')}" max="${hojeISO()}" required><small>Confira a data antes de confirmar. Hoje é sugerido para facilitar; altere se a exportação for de outro dia. Use apenas arquivos integrais.</small></label>`:''}${novos.length?`<div class="faixa info compacta"><div><strong>${plural(novos.length,'novo cadastro de técnico','novos cadastros de técnicos')}</strong><span>Confira os responsáveis antes de confirmar: ${novos.slice(0,12).map(esc).join(' · ')}${novos.length>12?` · e mais ${novos.length-12}`:''}.</span></div></div>`:''}${s.fila.some(i=>i.tipo==='rmdf')?'<p class="nota">RMDF foi reconhecido como peças com defeito. Confira os tipos e os Centros de Custo antes de confirmar.</p>':''}<div class="tabela-rolagem"><table class="tabela compacta">
     <thead><tr><th>Arquivo</th><th>Região</th><th>Tipo</th><th class="num">Linhas</th><th>Situação</th><th>Ações</th></tr></thead>
     <tbody>${s.fila.map((it, n) => `<tr>
       <td class="mono">${esc(it.nome)}</td>

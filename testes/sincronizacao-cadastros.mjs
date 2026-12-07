@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const ctx=vm.createContext({});
+for(const file of ['00-util.js','38-sincronizacao-cadastros.js'])vm.runInContext(fs.readFileSync('src/js/'+file,'utf8'),ctx);
+const r=await vm.runInContext(String.raw`(()=>{
+ const p=(id,nome,extra={})=>({id,matricula:id,nome,regiao:'PR',area:'tecnico',ativo:true,telefone:'',email:'',localidade:'',...extra});
+ const pessoas=[p('001','ANA TESTE',{matriculaAtual:'009',telefone:'41911111111',localidade:'capital'}),p('002','BIA TESTE'),p('003','ADMIN TESTE',{area:'administrativo'}),p('004','INATIVO TESTE',{ativo:false}),p('005','HOMONIMO TESTE'),p('006','HOMONIMO TESTE')];
+ const cadastro={ANA_ORIGINAL:{nome:'Nome anterior',matricula:'001',regiao:'PR',meta:12,prazoUsadas:8,email:'operacional@example.com',excluido:true},INATIVO_TESTE:{nome:'INATIVO TESTE',matricula:'004',regiao:'PR',meta:2},OUTRO:{nome:'Outro técnico',regiao:'SC',meta:4}};
+ const t=planejarSincronizacaoTecnicos(pessoas,cadastro);
+ const t2=planejarSincronizacaoTecnicos(pessoas,t.cadastro);
+ const edit=planejarSincronizacaoTecnicos([p('001','ANA TESTE',{matriculaAtual:'009',telefone:'',localidade:'interior'})],t.cadastro,{somenteId:'001',anteriorPessoa:pessoas[0],camposOperacionais:{meta:15}});
+ const ferias=[{id:'F1',matricula:'001',nome:'Nome anterior',regiao:'SC',area:'tecnico',localidade:'interior',ciclo:'2026',status:'confirmado',direito:30,vendidos:5,periodos:[{inicio:'2026-12-20',fim:'2026-12-30',retorno:''}]},{id:'F2',matricula:'001',nome:'Arquivado',regiao:'SC',arquivado:true}];
+ const f=planejamentoSincronizacaoFerias(pessoas,ferias);
+ return {t,t2,edit,f};
+})()`,ctx);
+assert.equal(r.t.vinculos['001'],'ANA_ORIGINAL');assert.equal(r.t.vinculos['002'],'BIA_TESTE');assert.equal(Object.keys(r.t.vinculos).length,2);assert.equal(r.t.pendencias.length,2);
+const a=r.t.cadastro.ANA_ORIGINAL;
+assert.equal(a.nome,'ANA TESTE');assert.equal(a.matricula,'001');assert.equal(a.matriculaAtual,'009');assert.equal(a.meta,12);assert.equal(a.prazoUsadas,8);assert.equal(a.excluido,true);assert.equal(a.email,'operacional@example.com');assert.equal(a.telefone,'41911111111');
+assert.equal(r.t.cadastro.INATIVO_TESTE.pessoaSincronizada,false);assert.equal(r.t.cadastro.OUTRO.meta,4);assert.equal(Object.keys(r.t2.alteracoes).length,0);
+assert.equal(r.edit.cadastro.ANA_ORIGINAL.telefone,'');assert.equal(r.edit.cadastro.ANA_ORIGINAL.localidade,'interior');assert.equal(r.edit.cadastro.ANA_ORIGINAL.meta,15);
+assert.equal(r.f.length,1);assert.equal(r.f[0].id,'F1');assert.equal(r.f[0].dados.nome,'ANA TESTE');assert.equal(r.f[0].dados.direito,30);assert.equal(r.f[0].dados.vendidos,5);assert.equal(r.f[0].dados.periodos[0].inicio,'2026-12-20');
+console.log('Sincronização: vínculo por identidade, exclusões preservadas, homônimos bloqueados, contatos e configurações editáveis, ciclos intactos e idempotência aprovados.');

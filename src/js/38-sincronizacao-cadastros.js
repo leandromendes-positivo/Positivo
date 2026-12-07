@@ -8,6 +8,7 @@ function fichaFonteCadastro(p){
 function vinculoCadastroTecnico(p,cadastro,pessoas){
  const id=idCadastroPessoa(p),nome=chaveTexto(p.nome),regiao=p.regiao,linhas=Object.entries(cadastro||{}).filter(([tid,c])=>c);
  const donos=linhas.filter(([tid,c])=>matCadastro(c.pessoaId||c.matricula)===id);
+ if(donos.some(([tid,c])=>c.pessoaId&&c.matricula&&matCadastro(c.pessoaId)!==matCadastro(c.matricula)))return {erro:'identidade_divergente'};
  if(donos.length===1)return {tid:donos[0][0]};
  if(donos.length>1)return {erro:'matricula_ambigua'};
  const nomes=linhas.filter(([tid,c])=>c.regiao===regiao&&chaveTexto(c.nome||c.chave)===nome);
@@ -31,18 +32,18 @@ function planejarSincronizacaoTecnicos(pessoas,cadastro,opcoes={}){
   }
   if(destinos.has(tid)){pendencias.push('destino_duplicado');continue;}
   destinos.add(tid);ids.add(id);vinculos[id]=tid;
-  const anterior=resultado[tid]||{},novo=!resultado[tid],sincronizado=anterior.pessoaId===id&&anterior.pessoaSincronizada===true;
-  const preservar=(k)=>!sincronizado&&!p[k]?String(anterior[k]||''):String(p[k]||'');
+  const anterior=resultado[tid]||{},novo=!resultado[tid];
+  const preservar=k=>String(p[k]||anterior[k]||'');
   const d={...(novo?{apelido:'',meta:null,obs:''}:anterior),nome:String(p.nome).trim(),chave:chaveTexto(p.nome),regiao:p.regiao,tipo:'tecnico',
    matricula:id,matriculaAtual:matCadastro(p.matriculaAtual)||id,pessoaId:id,pessoaSincronizada:true,pessoaAtiva:true,
    telefone:preservar('telefone'),email:preservar('email'),localidade:['capital','interior'].includes(p.localidade)?p.localidade:preservar('localidade')};
   if(!['capital','interior',''].includes(d.localidade))d.localidade='';
   if(!novo&&opcoes.anteriorPessoa){
    // Atualiza somente contatos efetivamente editados na ficha central, preservando os demais.
-   for(const k of ['telefone','email','localidade'])if(String(p[k]||'')===String(opcoes.anteriorPessoa[k]||''))d[k]=anterior[k]||'';
+   for(const k of ['telefone','email','localidade']){if(String(p[k]||'')===String(opcoes.anteriorPessoa[k]||''))d[k]=anterior[k]||String(p[k]||'');else d[k]=String(p[k]||'');}
   }
   if(opcoes.camposOperacionais)d.apelido=anterior.apelido||'';
-  if(opcoes.camposOperacionais)Object.assign(d,opcoes.camposOperacionais);
+  if(opcoes.camposOperacionais)for(const k of ['apelido','meta','obs','prazoUsadas','prazoNovas'])if(Object.hasOwn(opcoes.camposOperacionais,k))d[k]=opcoes.camposOperacionais[k];
   resultado[tid]=d;
   if(JSON.stringify(anterior)!==JSON.stringify(d))alteracoes[tid]=d;
  }

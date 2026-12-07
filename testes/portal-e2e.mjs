@@ -106,7 +106,7 @@ try{
   const base=pessoasEquipe().find(p=>p.matricula==='FICHA-EQ');
   await salvarPessoa({nome:'SEM CORRESPONDENCIA',matricula:'FICHA-SEM-EQ',regiao:'RS',area:'tecnico',localidade:'',ativo:true,nascimento:'',admissao:'',email:'',telefone:'',telegram:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:''},0);
   const p=pessoasEquipe().find(p=>p.matricula==='FICHA-SEM-EQ');
-  if(tecnicoEquipamentosDaPessoa(p))throw new Error('O teste exige colaborador sem cadastro operacional');
+  if(!tecnicoEquipamentosDaPessoa(p))throw new Error('O técnico cadastrado deve existir antes de importar peças');
   fichaPessoa(p);
  });
  await fichaPessoaModal.locator('[data-pessoa-aba="equipamentos"]').click();
@@ -121,7 +121,7 @@ try{
  await fichaPessoaModal.getByText('00000027',{exact:true}).waitFor();
  await fichaPessoaModal.locator('[data-equip-copiar="notebook"][data-equip-campo="ti"]').click();
  assert.equal(await admin.evaluate(()=>window.__equipCopias.at(-1)),'00000027');
- assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_pessoas/FICHA-SEM-EQ',{servidor:true})).celular.serial),'000SERIE27');
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/SEM_CORRESPONDENCIA',{servidor:true})).celular.serial),'000SERIE27');
  await fichaPessoaModal.locator('.modal-topo [data-fechar]').click();
 
  await admin.evaluate(()=>irPara('usuarios'));
@@ -226,8 +226,8 @@ try{
  await admin.locator('[data-equip-form] [name="notebook_hostname"]').fill('PC-INTEGRADO');
  await admin.locator('[data-equip-salvar]').click();await admin.locator('[data-equip-form]').waitFor({state:'detached'});
  await equipIntegrado.getByText('PC-INTEGRADO',{exact:true}).waitFor();
- assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_pessoas/FICHA-SEM-EQ',{servidor:true})).notebook.hostname),'PC-INTEGRADO');
- assert.equal(await admin.evaluate(()=>Armazem.ler('equipamentos_tecnicos/SEM_CORRESPONDENCIA',{servidor:true})),null);
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/SEM_CORRESPONDENCIA',{servidor:true})).notebook.hostname),'PC-INTEGRADO');
+ assert.equal(await admin.evaluate(()=>Armazem.ler('equipamentos_pessoas/FICHA-SEM-EQ',{servidor:true})),null);
  // Reproduz uma ficha antiga aberta antes da normalização e edições concorrentes.
  const concorrente=await abrir('teste@exemplo.com');
  const alterarRemoto=async dados=>concorrente.evaluate(async dados=>{
@@ -253,5 +253,23 @@ try{
  await admin.locator('[data-pessoa-salvar]').click();await edit.waitFor({state:'detached'});
  assert.deepEqual(await admin.evaluate(async()=>{const d=await Armazem.ler('pessoas/FICHA-EQ',{servidor:true});return [d.telefone,d.bairro,d.complemento,d.matriculaAtual]}),['41922222222','Bairro digitado','Alteração independente','00073501']);
  await concorrente.context().close();
+ // Cadastro central: técnico sem peças, edição compartilhada e férias preservadas.
+ await admin.evaluate(async()=>{
+  const base={area:'tecnico',localidade:'capital',ativo:true,nascimento:'',admissao:'',email:'teste.cadastro@example.com',telefone:'41912345678',telegram:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:''};
+  await salvarPessoa({...base,nome:'TECNICO CENTRAL',matricula:'CENTRAL-01',regiao:'PR'},0);
+  await salvarPessoa({...base,area:'administrativo',localidade:'',nome:'ADMINISTRATIVO CENTRAL',matricula:'CENTRAL-02',regiao:'PR'},0);
+  await salvarFerias({nome:'TECNICO CENTRAL',matricula:'CENTRAL-01',regiao:'PR',area:'tecnico',localidade:'capital',ciclo:'2027',status:'confirmado',direito:30,vendidos:5,obs:'Cobertura fictícia',periodos:[{inicio:'2027-03-01',fim:'2027-03-10',retorno:''}]},0);
+  irPara('tecnicos');
+ });
+ const lista=admin.locator('[data-acao="tecnico"][data-tid="TECNICO_CENTRAL"]');await lista.waitFor();
+ assert.equal(await admin.locator('[data-acao="tecnico"][data-tid="ADMINISTRATIVO_CENTRAL"]').count(),0);
+ await admin.evaluate(()=>salvarTecnico('TECNICO_CENTRAL',{telefone:'41987654321',email:'contato.central@example.com',localidade:'interior',meta:12,prazoUsadas:8}));
+ let ver=await admin.evaluate(async()=>{const p=await lerPessoaParaEdicao({idPessoa:'CENTRAL-01',versao:1});const f=E.ferias.find(f=>f.matricula==='CENTRAL-01');return [p.telefone,p.email,p.localidade,f.localidade,f.periodos[0].inicio,f.direito,f.vendidos,E.cadastro.TECNICO_CENTRAL.meta,E.cadastro.TECNICO_CENTRAL.prazoUsadas];});
+ assert.deepEqual(ver,['41987654321','contato.central@example.com','interior','interior','2027-03-01',30,5,12,8]);
+ await admin.evaluate(async()=>{const p=await lerPessoaParaEdicao({idPessoa:'CENTRAL-01',versao:1});await salvarPessoa({...p,nome:'TECNICO CENTRAL CORRIGIDO',matricula:'00001234'},p.versao,p);irPara('cadastros-ferias');});
+ await admin.getByText('00001234',{exact:true}).waitFor();
+ assert.equal(await admin.evaluate(()=>E.cadastro.TECNICO_CENTRAL.nome),'TECNICO CENTRAL CORRIGIDO');
+ assert.equal(await admin.evaluate(()=>E.cadastro.TECNICO_CENTRAL.matricula),'CENTRAL-01');
+ await admin.getByText('Sem planejamento',{exact:true}).first().waitFor();
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

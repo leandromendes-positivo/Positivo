@@ -322,6 +322,7 @@ function modalTecnico(tid, focarPrazos = false, abaInicial = 'geral', aoSalvarEq
     };
     try {
       botaoSalvar.disabled = true;
+      if(c.pessoaSincronizada)for(const k of ['telefone','email','localidade'])if(String(campos[k]||'')===String(c[k]||''))delete campos[k];
       await salvarTecnico(tid, campos);
       m.fechar();
       toast("Cadastro salvo.");

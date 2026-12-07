@@ -101,6 +101,7 @@ jobs:
           node testes/lembretes-ferias.mjs
           node testes/aniversarios.mjs
           node testes/normalizacao-pessoas.mjs
+          node testes/sincronizacao-cadastros.mjs
           node testes/cloudflare-ferias.mjs
           node testes/contas.mjs
           node testes/conflitos-ferias.mjs
@@ -175,6 +176,13 @@ jobs:
         run: |
           node aplicar-normalizacao-pessoas.mjs
           node auditar-pessoas.mjs
+      - name: Sincronizar cadastros de colaboradores autorizados
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Sincronizar cadastros da equipe')
+        working-directory: seguranca
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SINCRONIZAR_CADASTROS_AUTORIZACAO: cadastros-equipe-2026-12-06
+        run: node sincronizar-cadastros.mjs
       - name: Conferir dados de TO para a exclusão autorizada
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Retirar TO da operacao')
         working-directory: seguranca

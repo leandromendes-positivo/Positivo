@@ -89,7 +89,9 @@ async function salvarFerias(f, versao = 0) {
     return { ...f, id, evento: crypto.randomUUID(), versao: versao + 1, atualizadoPor: identidadeAtual(), atualizadoEm: carimboServidor() };
   };
   if (Acesso.modo === 'firebase') await Acesso.fs.runTransaction(async tx => {
-    const ref = Acesso.fs.doc(caminho), controle=Acesso.fs.doc('cadastro/controle_pessoas'),[snap,rev]=await Promise.all([tx.get(ref),tx.get(controle)]),anterior=snap.exists?snap.data():null,d=criar(anterior);
+    const ref = Acesso.fs.doc(caminho), controle=Acesso.fs.doc('cadastro/controle_pessoas'),pessoaRef=Acesso.fs.doc('pessoas/'+String(f.matricula).trim().toUpperCase()),[snap,rev,pessoaSnap]=await Promise.all([tx.get(ref),tx.get(controle),tx.get(pessoaRef)]),anterior=snap.exists?snap.data():null;
+    if(pessoaSnap.exists){const atual=dadosCadastraisFerias({...pessoaSnap.data(),id:pessoaSnap.id},f);if(atual&&['nome','regiao','area','localidade'].some(k=>String(atual[k]||'')!==String(f[k]||'')))throw new Error('A identificação mudou. Edite os dados cadastrais na ficha de Colaboradores e reabra o planejamento.');}
+    const d=criar(anterior);
     tx.set(ref,d); tx.set(Acesso.fs.doc(`historico_ferias/${d.evento}`),d);
     if(assinaturaFonteImportacao(anterior)!==assinaturaFonteImportacao(d))tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
   });

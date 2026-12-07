@@ -25,15 +25,16 @@ function matriculaEmUsoPessoa(nova,origem,pessoas,ferias,cadastro={}){
 function dataPessoaValida(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<=hojeISO()&&somaDias(d,0)===d;}
 function anosPessoa(d,hoje=hojeISO()){if(!d||!dataPessoaValida(d))return '—';return Number(hoje.slice(0,4))-Number(d.slice(0,4))-(hoje.slice(5)<d.slice(5)?1:0);}
 function diaAniversarioPessoa(nascimento,ano){if(!nascimento)return '';const md=nascimento.slice(5);return ano+'-'+(md==='02-29'&&somaDias(ano+'-02-28',1).slice(5)==='03-01'?'02-28':md);}
-function pessoasEquipe(){
+function pessoasDaBase(pessoas,ferias){
  const mapa=new Map();
- for(const f of [...E.ferias].sort((a,b)=>Number(!!b.arquivado)-Number(!!a.arquivado)||comparar(a.ciclo,b.ciclo))){
+ for(const f of [...(ferias||[])].sort((a,b)=>Number(!!b.arquivado)-Number(!!a.arquivado)||comparar(a.ciclo,b.ciclo))){
    const k=chavePessoa(f.matricula);if(!k)continue;
-   mapa.set(k,{idPessoa:k,matricula:k,nome:f.nome,regiao:ufFerias(f.regiao),area:f.area||'',localidade:localidadeFerias(f)||'',ativo:!f.arquivado,versao:0});
+   mapa.set(k,{idPessoa:k,origemFerias:f.id,matricula:k,nome:f.nome,regiao:ufFerias(f.regiao),area:f.area||'',localidade:localidadeFerias(f)||'',ativo:!f.arquivado,versao:0});
  }
- if(podeAdministrar())for(const p of E.pessoas||[]){if(p.id===chavePessoa(p.matricula))mapa.set(p.id,{...p,idPessoa:p.id,matricula:chavePessoa(p.matriculaAtual||p.matricula)});}
+ for(const p of pessoas||[]){if(p.id===chavePessoa(p.matricula))mapa.set(p.id,{...p,idPessoa:p.id,matricula:chavePessoa(p.matriculaAtual||p.matricula)});}
  return [...mapa.values()].sort((a,b)=>comparar(a.nome,b.nome));
 }
+function pessoasEquipe(){return pessoasDaBase(podeAdministrar()?E.pessoas:[],E.ferias);}
 function aniversariantesPessoa(hoje=hojeISO()){
  const ano=hoje.slice(0,4),prox=String(Number(ano)+1);
  return pessoasEquipe().filter(p=>p.ativo&&dataPessoaValida(p.nascimento)).map(p=>{
@@ -96,15 +97,15 @@ function copiarPessoa(p,grupo){
 }
 // Pessoas é indexado por matrícula; o estoque é indexado por identificador do relatório.
  // Reutilize o patrimônio existente somente quando a correspondência é inequívoca.
-function tecnicoEquipamentosDaPessoa(p){
+function tecnicoEquipamentosDaPessoa(p,cadastro=E.cadastro,equipe=pessoasEquipe()){
  const nome=chaveTexto(p.nome||''),mat=identidadePessoa(p),regiao=String(p.regiao||'').toUpperCase();
- const registros=Object.entries(E.cadastro||{}).filter(([tid,c])=>c&&(!regiao||c.regiao===regiao||[...(E.usadas||[]),...(E.novas||[]),...(E.rmdf||[])].some(i=>i.tid===tid&&i.regiao===regiao)));
- const porMatricula=Object.entries(E.cadastro||{}).filter(([tid,c])=>c&&mat&&(chavePessoa(c.matricula)===mat||(/^\d+$/.test(mat)&&(tid===mat||chavePessoa(c.nome)===mat))));
+ const registros=Object.entries(cadastro||{}).filter(([tid,c])=>c);
+ const porMatricula=registros.filter(([tid,c])=>mat&&chavePessoa(c.matricula)===mat);
  if(porMatricula.length===1)return porMatricula[0][0];
  if(porMatricula.length>1||!nome||!regiao)return '';
- const homonimos=pessoasEquipe().filter(q=>identidadePessoa(q)!==mat&&chaveTexto(q.nome||'')===nome&&q.regiao===regiao);
+ const homonimos=equipe.filter(q=>identidadePessoa(q)!==mat&&chaveTexto(q.nome||'')===nome&&q.regiao===regiao);
  if(homonimos.length)return '';
- const porNome=registros.filter(([tid,c])=>c.nome&&chaveTexto(c.nome)===nome&&(!c.matricula||chavePessoa(c.matricula)===mat));
+ const porNome=registros.filter(([tid,c])=>c.regiao===regiao&&c.nome&&chaveTexto(c.nome)===nome&&!c.matricula);
  return porNome.length===1?porNome[0][0]:'';
 }
 function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
@@ -115,16 +116,11 @@ function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
  topo.insertBefore(tabs,topo.querySelector('[data-fechar]'));topo.classList.add('pessoa-ficha-topo');
  const dados=corpo.querySelector('.pessoas-ficha');dados.id=prefixo+'-dados';dados.setAttribute('role','tabpanel');dados.setAttribute('aria-labelledby',prefixo+'-dados-tab');
  const equip=document.createElement('section');equip.className='pessoa-equipamentos-painel';equip.id=prefixo+'-equip';equip.setAttribute('role','tabpanel');equip.setAttribute('aria-labelledby',prefixo+'-equip-tab');equip.hidden=true;corpo.appendChild(equip);
- const botoes=[...tabs.querySelectorAll('[data-pessoa-aba]')];let tid='';
+ const botoes=[...tabs.querySelectorAll('[data-pessoa-aba]')],pessoaId=identidadePessoa(p),chave='pessoa:'+pessoaId;
  const atualizar=()=>{
   if(!m.el.isConnected||!podeAdministrar())return;
-  tid=tecnicoEquipamentosDaPessoa(p);
-  if(!tid){
-   equip.innerHTML='<div class="pessoa-equipamentos-sem-vinculo"><h3>Cadastro de equipamentos do técnico</h3><p>Não foi encontrado um cadastro operacional com matrícula ou nome completo e Centro de Custo correspondentes. Confira o cadastro em Técnicos e os dados deste colaborador. Nenhum equipamento de outra pessoa será associado automaticamente.</p><button type="button" class="btn pequeno" data-pessoa-equip-atualizar>Tentar localizar novamente</button></div>';
-   return;
-  }
-  equip.innerHTML=painelEquipamentosFicha(tid);
-  prepararFichaEquipamentos(tid,true,equip);
+  equip.innerHTML=painelEquipamentosFicha(chave);
+  prepararFichaEquipamentos(chave,true,equip,p);
  };
  const selecionar=aba=>{
   if(!m.el.isConnected||!podeAdministrar())return;
@@ -132,7 +128,7 @@ function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
   for(const b of botoes){const ativo=b.dataset.pessoaAba===aba;b.setAttribute('aria-selected',String(ativo));b.tabIndex=ativo?0:-1;}
   dados.hidden=mostrarEquip;equip.hidden=!mostrarEquip;
   for(const b of m.el.querySelectorAll('[data-editar-pessoa],[data-copiar-todos]'))b.hidden=mostrarEquip;
-  if(mostrarEquip)atualizar();else{equip.replaceChildren();tid='';}
+  if(mostrarEquip)atualizar();else equip.replaceChildren();
   corpo.scrollTop=0;
  };
  for(const b of botoes){
@@ -144,9 +140,9 @@ function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
   if(b.hasAttribute('data-pessoa-equip-atualizar')){atualizar();return;}
   if(!['editar-equipamentos-tecnico','recarregar-equipamentos-tecnico'].includes(b.dataset.acao))return;
   e.preventDefault();e.stopPropagation();
-  if(!tid||b.dataset.tid!==tid||tecnicoEquipamentosDaPessoa(p)!==tid){atualizar();return;}
-  if(b.dataset.acao==='recarregar-equipamentos-tecnico')prepararFichaEquipamentos(tid,true,equip);
-  else modalTecnico(tid,false,'equipamentos',()=>{if(!equip.hidden)atualizar();});
+  if(b.dataset.tid!==chave)return;
+  if(b.dataset.acao==='recarregar-equipamentos-tecnico')prepararFichaEquipamentos(chave,true,equip,p);
+  else modalEquipamentosPessoa(p,()=>{if(!equip.hidden)atualizar();});
  });
  selecionar(abaInicial);
 }

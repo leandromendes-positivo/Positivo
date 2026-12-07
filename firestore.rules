@@ -221,6 +221,31 @@ service cloud.firestore {
       allow update: if administrador() && dadosValidos(request.resource.data) && request.resource.data.versao == resource.data.versao + 1;
       allow delete: if false;
     }
+    // Patrimônio independente para pessoas ainda sem vínculo operacional inequívoco.
+    match /equipamentos_pessoas/{id} {
+      function textoEquipamento(v,max) { return v is string && v.size() <= max; }
+      function dadosValidos(d) {
+        return id.matches('^[A-Z0-9_-]{1,40}$')
+          && d.origemFerias is string && d.origemFerias.size() <= 120
+          && ((exists(/databases/$(database)/documents/pessoas/$(id)) && get(/databases/$(database)/documents/pessoas/$(id)).data.matricula == id)
+            || (d.origemFerias != '' && get(/databases/$(database)/documents/ferias/$(d.origemFerias)).data.matricula.upper() == id))
+          && d.keys().hasAll(['pessoaId','origemFerias','notebook','celular','versao','atualizadoEm','atualizadoPor'])
+          && d.keys().hasOnly(['pessoaId','origemFerias','notebook','celular','versao','atualizadoEm','atualizadoPor'])
+          && d.pessoaId == id && d.versao is int && d.versao > 0
+          && d.notebook is map && d.notebook.keys().hasAll(['modelo','armazenamento','ti','hostname'])
+          && d.notebook.keys().hasOnly(['modelo','armazenamento','ti','hostname'])
+          && textoEquipamento(d.notebook.modelo,120) && textoEquipamento(d.notebook.armazenamento,60)
+          && textoEquipamento(d.notebook.ti,60) && textoEquipamento(d.notebook.hostname,120)
+          && d.celular is map && d.celular.keys().hasAll(['modelo','serial'])
+          && d.celular.keys().hasOnly(['modelo','serial'])
+          && textoEquipamento(d.celular.modelo,120) && textoEquipamento(d.celular.serial,120)
+          && porValido(d.atualizadoPor) && d.atualizadoEm == request.time;
+      }
+      allow read: if administrador();
+      allow create: if administrador() && dadosValidos(request.resource.data) && request.resource.data.versao == 1;
+      allow update: if administrador() && dadosValidos(request.resource.data) && request.resource.data.versao == resource.data.versao + 1;
+      allow delete: if false;
+    }
     match /servicos/lembretes-ferias { allow get: if autorizado(); allow list, write: if false; }
     match /testes_lembretes_ferias/{id} {
       allow get: if autorizado() && id == request.auth.uid;

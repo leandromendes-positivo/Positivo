@@ -17,9 +17,9 @@ async function carregarInventario() {
 function linhasInventario() {
   const linhas=[];
   const adicionar=i=>linhas.push({...i,nome:nomeTecnico(i.tid),desc:E.catalogo[i.mat]||'',localidade:E.cadastro[i.tid]?.localidade||''});
-  for(const i of E.usadas) adicionar({...i,tipo:'usadas',estado:'em_estoque',desde:i.desde,saida:'',origem:'atual',situacao:'Com o técnico'});
-  for(const i of E.rmdf) adicionar({...i,k:chavePecaRmdf(i.k),tipo:'rmdf',estado:'em_estoque',saida:'',origem:'atual',situacao:'Com o técnico · RMDF'});
-  for(const n of E.novas) adicionar({...n,tipo:'novas',estado:'em_estoque',saida:'',origem:'atual',situacao:'Com o técnico'});
+  for(const i of E.usadas.filter(i=>typeof pecaDaRelacaoAtual!=='function'||pecaDaRelacaoAtual(i))) adicionar({...i,tipo:'usadas',estado:'em_estoque',desde:i.desde,saida:'',origem:'atual',situacao:'Com o técnico'});
+  for(const i of E.rmdf.filter(i=>typeof pecaDaRelacaoAtual!=='function'||pecaDaRelacaoAtual(i))) adicionar({...i,k:chavePecaRmdf(i.k),tipo:'rmdf',estado:'em_estoque',saida:'',origem:'atual',situacao:'Com o técnico · RMDF'});
+  for(const n of E.novas.filter(i=>typeof pecaDaRelacaoAtual!=='function'||pecaDaRelacaoAtual(i))) adicionar({...n,tipo:'novas',estado:'em_estoque',saida:'',origem:'atual',situacao:'Com o técnico'});
   for(const d of UIinventario.devolucoes) adicionar({...d,tipo:d.tipo||'usadas',estado:'devolvida',saida:d.em,desde:d.desde,origem:'historico',situacao:'Devolvida · saída da planilha'});
   for(const m of UIinventario.movimentos) adicionar({...m,tipo:'novas',estado:m.destino==='pendente'?'presumida':m.destino==='devolucao'?'devolvida':m.destino,saida:m.em,origem:'historico',situacao:m.destino==='pendente'?'Devolução presumida':situacaoSaidaNova(m)});
   return linhas;

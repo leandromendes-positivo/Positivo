@@ -88,6 +88,12 @@ function tecnicoNaRelacaoAtual(tid,cadastro=E.cadastro){
  if(!cadastroCentralEmUso(cadastro))return c.pessoaSincronizada!==false;
  return c.pessoaSincronizada===true&&c.pessoaAtiva===true&&!!c.pessoaId&&matCadastro(c.matricula)===matCadastro(c.pessoaId);
 }
+// Mesma seleção para todas as visualizações de saldo, sem apagar dados de origem.
+function pecaDaRelacaoAtual(i,cadastro=E.cadastro){
+ if(!cadastroCentralEmUso(cadastro))return true;
+ const c=cadastro?.[i.tid];
+ return tecnicoNaRelacaoAtual(i.tid,cadastro)&&i.regiao===c.regiao&&(!i.matricula||matCadastro(i.matricula)===matCadastro(c.pessoaId||c.matricula));
+}
 function tecnicosDaRelacaoAtual(D=derivar()){
  return D.tecnicos.filter(t=>tecnicoNaRelacaoAtual(t.tid));
 }

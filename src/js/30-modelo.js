@@ -316,6 +316,8 @@ function derivar() {
   const cfg = E.config;
   const prazo = prazoGeral('usadas', cfg);
   const tecs = new Map();
+  const saldoAtual=lista=>typeof pecaDaRelacaoAtual==='function'?lista.filter(i=>pecaDaRelacaoAtual(i)):lista;
+  const novasAtuais=saldoAtual(E.novas);
   const regioesEstoque = new Set(Object.entries(E.indice.arquivos || {}).filter(([chave,ent]) => chave.startsWith('novas:') && ent?.em && !E.indice.gruposBloqueados?.[chave] && (E.indice.integridade!==1||!!ent.hashRigoroso)).map(([chave]) => chave.split(':')[1]));
 
   function tec(tid, regiao) {
@@ -342,7 +344,7 @@ function derivar() {
 
   // ---- peças usadas e novas identificadas com defeito (RMDF)
   const itens = [], rmdf = [], retornos = [];
-  for (const [tipo, origem] of [['usadas', E.usadas], ['rmdf', E.rmdf]]) for (const linha of origem) {
+  for (const [tipo, origem] of [['usadas', E.usadas], ['rmdf', E.rmdf]]) for (const linha of saldoAtual(origem)) {
     const u = tipo === 'rmdf' ? {...linha, k: chavePecaRmdf(linha.k)} : linha;
     const an = (E.acomp[u.tid] && E.acomp[u.tid].itens && E.acomp[u.tid].itens[u.k]) || {};
     const base = ((tipo==='rmdf'&&u.ref?u.desde:u.dataFT||u.desde) || hoje).slice(0, 10);
@@ -366,14 +368,14 @@ function derivar() {
   // ---- peças novas
   const ignorados = new Set(cfg.tiposIgnorados || []);
   const tiposEnvio = new Map();
-  for (const n of E.novas) {
+  for (const n of novasAtuais) {
     const t = tec(n.tid, n.regiao);
     t.regioes.add(n.regiao);
     tiposEnvio.set(n.tipoEnvio, (tiposEnvio.get(n.tipoEnvio) || 0) + n.qtd);
     t.novasLinhas.push({ ...n, prazo: t.prazoNovas, desc: E.catalogo[n.mat] || "", conta: !ignorados.has(n.tipoEnvio), contagemDesde: inicioContagemNova(n.desde, hoje), dias: diasComPecaNova(n.desde, hoje) });
   }
   // Todos os cadastros continuam disponíveis, inclusive sem peças e com tipo legado.
-  for (const [tid, c] of Object.entries(E.cadastro)) if (!tecs.has(tid) && (c.pessoaSincronizada===true&&c.pessoaAtiva===true||E.indice.integridade!==1 || Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,c.regiao)))) tec(tid, c.regiao);
+  for (const [tid, c] of Object.entries(E.cadastro)) if (!tecs.has(tid) && (typeof cadastroCentralEmUso==='function'&&cadastroCentralEmUso()?tecnicoNaRelacaoAtual(tid)||c.excluido===true:(c.pessoaSincronizada===true&&c.pessoaAtiva===true||E.indice.integridade!==1 || Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,c.regiao))))) tec(tid, c.regiao);
 
   // ---- histórico de devoluções (90 dias)
   const corte90 = somaDias(hoje, -90);
@@ -414,7 +416,7 @@ function derivar() {
     t.porTipo = {};
     for (const n of t.novasLinhas) t.porTipo[n.tipoEnvio] = (t.porTipo[n.tipoEnvio] || 0) + n.qtd;
     if (!t.regiao && t.regioes.size) t.regiao = [...t.regioes][0];
-    t.estoqueConhecido = regioesEstoque.has(t.regiao)&&(!t.cad.pessoaSincronizada||E.indice.integridade!==1||Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(t.tid,t.regiao)));
+    t.estoqueConhecido = (typeof cadastroCentralEmUso!=='function'||!cadastroCentralEmUso()||tecnicoNaRelacaoAtual(t.tid))&&regioesEstoque.has(t.regiao)&&(!t.cad.pessoaSincronizada||E.indice.integridade!==1||Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(t.tid,t.regiao)));
     t.statusNovas = !t.estoqueConhecido ? "sem_dados" : statusNovas(t.novasQtd, t.meta);
     t.excessoNovas = t.statusNovas === "acima" ? t.novasQtd - t.meta : 0;
 
@@ -461,7 +463,8 @@ function derivar() {
     excessoNovas: somar(estoqueTec, (t) => t.excessoNovas),
   };
   kpi.mediaNovas = estoqueTec.length ? kpi.novas / estoqueTec.length : 0;
-  kpi.estoque = somar(E.novas, i => i.qtd) + total;
+  kpi.novasFisicas=somar(novasAtuais,i=>i.qtd);
+  kpi.estoque = kpi.novasFisicas + total;
 
   // ---- faixas de idade (gráfico)
   const alerta = Math.min(Number(cfg.alerta) || 5, prazo);

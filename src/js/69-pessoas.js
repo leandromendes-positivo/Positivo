@@ -49,10 +49,10 @@ function aniversariantesPessoa(hoje=hojeISO()){
  }).sort((a,b)=>comparar(a.dia,b.dia)||comparar(a.nome,b.nome));
 }
 async function carregarPessoasPrivadas(){
- E.pessoas=[];E.pessoasErro='';
- if(!podeAdministrar())return;
+ E.pessoasErro='';
+ if(!podeAdministrar()){E.pessoas=[];return;}
  const uid=identidadeAtual().uid;
- try{const docs=await Armazem.consultar('pessoas');if(podeAdministrar()&&identidadeAtual().uid===uid)E.pessoas=docs;}
+ try{const docs=await Armazem.consultar('pessoas',{servidor:true});if(podeAdministrar()&&identidadeAtual().uid===uid)E.pessoas=docs;}
  catch(e){if(podeAdministrar()&&identidadeAtual().uid===uid)E.pessoasErro='Cadastro privado indisponível. Confira as regras de acesso e tente novamente.';}
 }
 function assinarPessoasPrivadas(){
@@ -302,8 +302,10 @@ function conciliarEdicaoPessoa(base,digitado,atual){
 async function salvarPessoaComConciliacao(digitado,base){
  exigirAdministrador();
  if(!base){await salvarPessoa(digitado,0,null);return {salvo:true};}
+ const uid=identidadeAtual().uid;
  for(let tentativa=0;tentativa<3;tentativa++){
   const atual=await lerPessoaParaEdicao(base);
+  if(!podeAdministrar()||identidadeAtual().uid!==uid)throw new Error('A sessão foi alterada. Nenhum dado foi salvo.');
   const {resultado,conflitos}=conciliarEdicaoPessoa(base,digitado,atual);
   if(conflitos.length)return {salvo:false,atual,resultado,conflitos};
   try{
@@ -351,14 +353,15 @@ async function modalPessoa(atual){
  form.addEventListener('change',()=>{if(conciliacao)limpar();});
  const salvar=async()=>{
   if(b.disabled||!form.reportValidity())return;b.disabled=true;erro.textContent='';
+  const grupos=[...form.querySelectorAll('fieldset')];
   try{
-   const d=ler();
+   const d=ler();grupos.forEach(g=>g.disabled=true);
    if(!base&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');
    const r=await salvarPessoaComConciliacao(d,base);
    if(!r.salvo){mostrar(r);return;}
    m.fechar();toast('Cadastro salvo.');
   }catch(e){if(m.el.isConnected)erro.textContent=['permission-denied','sem_permissao'].includes(e.code)?'Não foi possível salvar o cadastro. Verifique as permissões e a versão do sistema; nenhuma alteração parcial foi aplicada.':e.message;}
-  finally{if(m.el.isConnected)b.disabled=false;}
+  finally{if(m.el.isConnected){b.disabled=false;grupos.forEach(g=>g.disabled=false);}}
  };
  b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
 }

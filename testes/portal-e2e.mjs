@@ -228,5 +228,30 @@ try{
  await equipIntegrado.getByText('PC-INTEGRADO',{exact:true}).waitFor();
  assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_pessoas/FICHA-SEM-EQ',{servidor:true})).notebook.hostname),'PC-INTEGRADO');
  assert.equal(await admin.evaluate(()=>Armazem.ler('equipamentos_tecnicos/SEM_CORRESPONDENCIA',{servidor:true})),null);
+ // Reproduz uma ficha antiga aberta antes da normalização e edições concorrentes.
+ const concorrente=await abrir('teste@exemplo.com');
+ const alterarRemoto=async dados=>concorrente.evaluate(async dados=>{
+  const p=await lerPessoaParaEdicao({idPessoa:'FICHA-EQ',matricula:'FICHA-EQ',versao:1});
+  await salvarPessoa({...p,...dados},p.versao,p);
+ },dados);
+ await admin.evaluate(()=>modalPessoa({...pessoasEquipe().find(p=>p.idPessoa==='FICHA-EQ'),versao:0,telefone:''}));
+ await edit.waitFor();
+ assert.equal(await edit.locator('[name="matricula"]').inputValue(),'00073501','edição sempre lê a ficha atual pelo ID permanente');
+ assert.equal(await edit.locator('[name="telefone"]').inputValue(),'41999999999');
+ await edit.locator('[name="telefone"]').fill('41911111111');
+ await alterarRemoto({complemento:'Alteração independente'});
+ await admin.locator('[data-pessoa-salvar]').click();await edit.waitFor({state:'detached'});
+ assert.deepEqual(await admin.evaluate(async()=>{const d=await Armazem.ler('pessoas/FICHA-EQ',{servidor:true});return [d.telefone,d.complemento]}),['41911111111','Alteração independente']);
+ await admin.evaluate(()=>modalPessoa(pessoasEquipe().find(p=>p.idPessoa==='FICHA-EQ')));
+ await edit.waitFor();await edit.locator('[name="telefone"]').fill('41922222222');await edit.locator('[name="bairro"]').fill('Bairro digitado');
+ await alterarRemoto({telefone:'41933333333'});
+ await admin.locator('[data-pessoa-salvar]').click();
+ const conflitos=admin.locator('[data-pessoa-conflitos]');await conflitos.waitFor();
+ assert.equal(await edit.locator('[name="bairro"]').inputValue(),'Bairro digitado');
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('pessoas/FICHA-EQ',{servidor:true})).telefone),'41933333333');
+ await conflitos.locator('[data-pessoa-escolha="telefone"]').selectOption('meu');await conflitos.locator('[data-pessoa-aplicar-escolhas]').click();
+ await admin.locator('[data-pessoa-salvar]').click();await edit.waitFor({state:'detached'});
+ assert.deepEqual(await admin.evaluate(async()=>{const d=await Armazem.ler('pessoas/FICHA-EQ',{servidor:true});return [d.telefone,d.bairro,d.complemento,d.matriculaAtual]}),['41922222222','Bairro digitado','Alteração independente','00073501']);
+ await concorrente.context().close();
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

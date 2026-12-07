@@ -101,12 +101,28 @@ try{
  assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).notebook.hostname),'PC-ATUALIZADO');
  await submenu.locator('[data-pessoa-aba="dados"]').click();assert.equal(await fichaPessoaModal.locator('.pessoas-ficha').isVisible(),true);
  await fichaPessoaModal.locator('.modal-topo [data-fechar]').click();
- await admin.evaluate(()=>fichaPessoa({nome:'SEM CORRESPONDENCIA',matricula:'FICHA-SEM-EQ',regiao:'PR',area:'tecnico',ativo:true}));
+ // Colaborador novo, sem cadastro operacional nem peças: equipamentos por identidade privada.
+ await admin.evaluate(async()=>{
+  const base=pessoasEquipe().find(p=>p.matricula==='FICHA-EQ');
+  await salvarPessoa({nome:'SEM CORRESPONDENCIA',matricula:'FICHA-SEM-EQ',regiao:'RS',area:'tecnico',localidade:'',ativo:true,nascimento:'',admissao:'',email:'',telefone:'',telegram:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:''},0);
+  const p=pessoasEquipe().find(p=>p.matricula==='FICHA-SEM-EQ');
+  if(tecnicoEquipamentosDaPessoa(p))throw new Error('O teste exige colaborador sem cadastro operacional');
+  fichaPessoa(p);
+ });
  await fichaPessoaModal.locator('[data-pessoa-aba="equipamentos"]').click();
- await fichaPessoaModal.getByText('Não foi encontrado um cadastro operacional',{exact:false}).waitFor();
- assert.equal(await fichaPessoaModal.locator('[data-acao="editar-equipamentos-tecnico"]').count(),0);
+ await fichaPessoaModal.getByText('Nenhum equipamento cadastrado.',{exact:false}).waitFor();
+ await fichaPessoaModal.locator('[data-acao="editar-equipamentos-tecnico"]').click();
+ const novoEquip=admin.locator('[data-equip-form]');await novoEquip.waitFor();
+ await novoEquip.locator('[name="notebook_modelo"]').fill('Positivo teste independente');
+ await novoEquip.locator('[name="notebook_armazenamento"]').selectOption('256 GB');
+ await novoEquip.locator('[name="notebook_ti"]').fill('00000027');
+ await novoEquip.locator('[name="celular_serial"]').fill('000SERIE27');
+ await admin.locator('[data-equip-salvar]').click();await novoEquip.waitFor({state:'detached'});
+ await fichaPessoaModal.getByText('00000027',{exact:true}).waitFor();
+ await fichaPessoaModal.locator('[data-equip-copiar="notebook"][data-equip-campo="ti"]').click();
+ assert.equal(await admin.evaluate(()=>window.__equipCopias.at(-1)),'00000027');
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_pessoas/FICHA-SEM-EQ',{servidor:true})).celular.serial),'000SERIE27');
  await fichaPessoaModal.locator('.modal-topo [data-fechar]').click();
-
 
  await admin.evaluate(()=>irPara('usuarios'));
  await admin.locator('[data-acao="novo-acesso-tecnico"]').click();await admin.locator('.modal [name="email"]').fill('ana@empresa.com');await admin.locator('.modal [name="gerarSenha"]').uncheck();await admin.locator('.modal [name="tecnicoId"]').selectOption('PR--ANA_PORTAL');await admin.locator('.modal [data-salvar]').click();
@@ -199,5 +215,18 @@ try{
  await admin.evaluate(()=>modalPessoa(pessoasEquipe().find(p=>p.matricula==='00073501')));
  assert.equal(await edit.locator('[name="matricula"]').inputValue(),'00073501');assert.equal(await edit.locator('[name="numero"]').inputValue(),'007');
  await admin.locator('.modal [data-fechar]').first().click();
+ // Após a primeira importação, a ficha operacional consulta o mesmo patrimônio.
+ await admin.evaluate(async()=>{
+  const a=__itemPortal('RS','rmdf','PRIMEIRA-PECA-RS',1,3);a.itens[0].tecNome='SEM CORRESPONDENCIA';a.itens[0].tecChave='SEM CORRESPONDENCIA';a.itens[0].dataFT='';
+  await __importarRigoroso([a]);irPara('tecnicos',{tid:'SEM_CORRESPONDENCIA'});
+ });
+ const equipIntegrado=admin.locator('[data-ficha-equipamentos="SEM_CORRESPONDENCIA"]');
+ await equipIntegrado.getByText('00000027',{exact:true}).waitFor();
+ await equipIntegrado.locator('[data-acao="editar-equipamentos-tecnico"]').click();
+ await admin.locator('[data-equip-form] [name="notebook_hostname"]').fill('PC-INTEGRADO');
+ await admin.locator('[data-equip-salvar]').click();await admin.locator('[data-equip-form]').waitFor({state:'detached'});
+ await equipIntegrado.getByText('PC-INTEGRADO',{exact:true}).waitFor();
+ assert.equal(await admin.evaluate(async()=>(await Armazem.ler('equipamentos_pessoas/FICHA-SEM-EQ',{servidor:true})).notebook.hostname),'PC-INTEGRADO');
+ assert.equal(await admin.evaluate(()=>Armazem.ler('equipamentos_tecnicos/SEM_CORRESPONDENCIA',{servidor:true})),null);
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

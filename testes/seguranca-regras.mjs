@@ -97,6 +97,17 @@ try {
  await assertFails(dono.doc('pessoas/123').set({...ficha,telegram:'',versao:6,atualizadoEm:stamp()}));
  await assertSucceeds(dono.doc('pessoas/123').update({matriculaAtual:'123',versao:6,atualizadoEm:stamp(),atualizadoPor:por}));
  await assertFails(dono.doc('pessoas/00124').set({...ficha,matricula:'00124',versao:1,atualizadoEm:stamp()}));
+ // Equipamento vinculado à ficha privada, sem depender de cadastro de estoque.
+ const {tid:_tidEquip,...eqPessoaBase}=equip;
+ const eqPessoa={...eqPessoaBase,pessoaId:'123',origemFerias:'',versao:1,atualizadoEm:stamp(),atualizadoPor:por};
+ const patrim=dono.doc('equipamentos_pessoas/123');
+ await assertSucceeds(patrim.set(eqPessoa));await assertSucceeds(patrim.get());
+ await assertFails(operador.doc('equipamentos_pessoas/123').get());
+ await assertFails(operador.doc('equipamentos_pessoas/123').set(eqPessoa));
+ await assertFails(dono.doc('equipamentos_pessoas/SEM-FICHA').set({...eqPessoa,pessoaId:'SEM-FICHA',atualizadoEm:stamp()}));
+ await assertFails(patrim.set({...eqPessoa,pessoaId:'OUTRO',versao:2,atualizadoEm:stamp()}));
+ await assertSucceeds(patrim.set({...eqPessoa,notebook:{...eqPessoa.notebook,hostname:'PC-CORRIGIDO'},versao:2,atualizadoEm:stamp()}));
+ await assertFails(patrim.delete());
  await assertFails(dono.doc('pessoas/123').delete());
  await assertFails(dono.doc('envios_aniversarios/2026-12-06').set({estado:'enviado'}));
 

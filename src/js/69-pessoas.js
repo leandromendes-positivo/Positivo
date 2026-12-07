@@ -184,7 +184,7 @@ function validarPessoa(p,permitirAreaPendente=false){
  return p;
 }
 function montarDadosPessoa(p,anterior,origem,versao){
- if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');
+ if((anterior?.versao||0)!==versao)throw Object.assign(new Error('Cadastro alterado em outra sessão.'),{code:'cadastro_concorrente'});
  const campos=CAMPOS_PESSOAS.flatMap(g=>g[1].map(c=>c[0])),d={};
  for(const k of campos)if(k!=='matricula'&&k!=='ativo'){
   const v=Object.hasOwn(p,k)?p[k]:anterior?.[k];
@@ -231,7 +231,7 @@ async function salvarPessoa(p,versao=0,original=null){
   await Acesso.fs.runTransaction(async tx=>{
    const ref=Acesso.fs.doc(caminho),controle=Acesso.fs.doc('cadastro/controle_pessoas'),alias=Acesso.fs.doc(aliasPath),dest=Acesso.fs.doc('pessoas/'+nova),cad=Acesso.fs.doc('cadastro/tecnicos');
    const [snap,rev,reserva,alvo,operacional]=await Promise.all([tx.get(ref),tx.get(controle),tx.get(alias),tx.get(dest),tx.get(cad)]);
-   if((rev.data()?.revisao||0)!==revInicial)throw new Error('A relação de colaboradores mudou durante a edição. Reabra a ficha e tente novamente.');
+   if((rev.data()?.revisao||0)!==revInicial)throw Object.assign(new Error('A relação de colaboradores mudou durante a edição.'),{code:'cadastro_concorrente'});
    const anterior=snap.data()||null,{d,cadastro,alterouMatricula}=preparar(anterior,alvo.data(),reserva.data(),operacional.data());
    tx.set(ref,d);
    if(nova!==origem&&!reserva.exists)tx.set(alias,{pessoa:origem,matricula:nova,por:identidadeAtual(),em:carimboServidor()});
@@ -246,19 +246,120 @@ async function salvarPessoa(p,versao=0,original=null){
   if(alterouMatricula)await Armazem.gravar('historico_matriculas/'+crypto.randomUUID(),{pessoa:origem,anterior:anterior?.matriculaAtual||anterior?.matricula||origem,atual:nova,por:identidadeAtual(),em:carimboServidor()});
   if(cadastro){await Armazem.gravar('cadastro/tecnicos',cadastro);E.cadastro=cadastro.t;}
  }
- await carregarPessoasPrivadas();
- if(Acesso.modo==='firebase'){const [cad,rev]=await Promise.all([Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);E.cadastro=cad?.t||E.cadastro;E.revisaoCadastro=rev?.revisao||0;}
+ // A transação já foi confirmada: uma falha posterior de atualização da tela não é falha de gravação.
+ try {
+  await carregarPessoasPrivadas();
+  if(Acesso.modo==='firebase'){const [cad,rev]=await Promise.all([Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);E.cadastro=cad?.t||E.cadastro;E.revisaoCadastro=rev?.revisao||0;}
+ }catch(e){toast('Cadastro gravado. Não foi possível atualizar a tela; recarregue os dados.','info');}
  if(revisar&&normBusca(UIPessoas.busca)===normBusca(original.matricula))UIPessoas.busca=nova;
  mudou();return nova;
 }
+// Leitura atual pela identidade permanente, nunca pela matrícula exibida editável.
+async function lerPessoaParaEdicao(original){
+ exigirAdministrador();
+ const id=identidadePessoa(original);
+ if(!/^[A-Z0-9_-]{1,40}$/.test(id))throw new Error('Identidade do colaborador inválida.');
+ const raw=await Armazem.ler('pessoas/'+id,{servidor:true,preservarHistorico:true});
+ if(raw){
+  if(chavePessoa(raw.matricula)!==id)throw new Error('Identidade divergente. Nenhuma alteração foi realizada.');
+  return normalizarFichaPessoa({...raw,id,idPessoa:id,matricula:chavePessoa(raw.matriculaAtual||raw.matricula)});
+ }
+ if(original.versao>0)throw new Error('O cadastro original não está disponível. Nenhum dado foi alterado.');
+ // Fichas exclusivamente de férias continuam editáveis, inclusive se a origem foi atualizada.
+ const ferias=await Armazem.consultar('ferias',{servidor:true,preservarHistorico:true});
+ const legado=pessoasDaBase([],ferias).find(p=>identidadePessoa(p)===id);
+ if(!legado)throw new Error('O colaborador não está mais disponível. Nenhum dado foi alterado.');
+ return legado;
+}
+function valoresEdicaoPessoa(p){
+ const d={};
+ for(const [,campos] of CAMPOS_PESSOAS)for(const [k] of campos)d[k]=k==='ativo'?p[k]===true||p[k]==='true':String(p[k]??'').trim();
+ d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();
+ if(d.telegram)d.telegram=normalizarTelegramPessoa(d.telegram);
+ if(d.area!=='tecnico')d.localidade='';
+ return d;
+}
+// Conciliação de três versões: original visto, formulário digitado e ficha atual do servidor.
+// Alterações independentes são combinadas; conflitos reais não são sobrescritos automaticamente.
+function conciliarEdicaoPessoa(base,digitado,atual){
+ const b=valoresEdicaoPessoa(base),d=valoresEdicaoPessoa(digitado),a=valoresEdicaoPessoa(atual);
+ const resultado={...a},conflitos=[];
+ for(const k of Object.keys(d)){
+  if(d[k]===b[k])continue;
+  if(a[k]===b[k]||a[k]===d[k])resultado[k]=d[k];
+  else conflitos.push({k,meu:d[k],servidor:a[k]});
+ }
+ // Área e localidade formam uma unidade semântica. Não descartar mudança concorrente de localidade.
+ const mudou=(x,y)=>x.area!==y.area||x.localidade!==y.localidade;
+ if(mudou(d,b)&&mudou(a,b)&&mudou(d,a)){
+  for(const k of ['area','localidade']){
+   if(d[k]!==a[k]&&!conflitos.some(c=>c.k===k))conflitos.push({k,meu:d[k],servidor:a[k]});
+   resultado[k]=a[k];
+  }
+ }
+ return {resultado,conflitos};
+}
+async function salvarPessoaComConciliacao(digitado,base){
+ exigirAdministrador();
+ if(!base){await salvarPessoa(digitado,0,null);return {salvo:true};}
+ for(let tentativa=0;tentativa<3;tentativa++){
+  const atual=await lerPessoaParaEdicao(base);
+  const {resultado,conflitos}=conciliarEdicaoPessoa(base,digitado,atual);
+  if(conflitos.length)return {salvo:false,atual,resultado,conflitos};
+  try{
+   await salvarPessoa(resultado,atual.versao||0,atual);return {salvo:true};
+  }catch(e){if(e.code!=='cadastro_concorrente')throw e;}
+ }
+ throw new Error('O cadastro continua sendo atualizado por outra sessão. Seus dados digitados foram mantidos; tente salvar novamente.');
+}
 async function modalPessoa(atual){
- exigirAdministrador();if(E.pessoasErro){await carregarPessoasPrivadas();if(!podeAdministrar())return;if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}if(atual)atual=pessoasEquipe().find(x=>x.matricula===atual.matricula)||atual;mudou();}
- const p=atual?normalizarFichaPessoa(atual):{ativo:true},areaPendente=!!atual&&p.versao>0&&p.area==='',selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
+ exigirAdministrador();
+ const uid=identidadeAtual().uid;
+ if(atual){
+  try{atual=await lerPessoaParaEdicao(atual);}catch(e){toast('Não foi possível abrir a versão atual do cadastro. '+e.message,'erro');return;}
+  if(!podeAdministrar()||identidadeAtual().uid!==uid)return;
+ }
+ let base=atual?normalizarFichaPessoa(atual):null;
+ const p=base||{ativo:true},areaPendente=!!base&&p.versao>0&&p.area==='',selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
  const limites=LIMITES_PESSOA;
  const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+((['regiao','ativo'].includes(k)||k==='area'&&!areaPendente)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">'+(tipo==='area'&&areaPendente?'Não informada':'Selecione')+'</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='telegram'?'placeholder="@usuario" autocomplete="off" autocapitalize="none" spellcheck="false"':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
- const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div>'+(grupo==='Dados profissionais'?'<p class="nota">A matrícula pode ser corrigida. O vínculo interno, equipamentos e históricos são preservados.'+(areaPendente?' Área não informada: selecione Técnico ou Administrativo quando confirmar essa informação. A importação de peças exige a área Técnico.':'')+'</p>':'')+'</fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
- const form=m.el.querySelector('form'),b=m.el.querySelector('[data-pessoa-salvar]');
- const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.telegram=normalizarTelegramPessoa(d.telegram);d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0,atual||null);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=['permission-denied','sem_permissao'].includes(e.code)?'Não foi possível salvar o cadastro. Verifique as permissões e a versão do sistema; nenhuma alteração parcial foi aplicada.':e.message;b.disabled=false;}};
+ const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div>'+(grupo==='Dados profissionais'?'<p class="nota">A matrícula pode ser corrigida. O vínculo interno, equipamentos e históricos são preservados.'+(areaPendente?' Área não informada: selecione Técnico ou Administrativo quando confirmar essa informação. A importação de peças exige a área Técnico.':'')+'</p>':'')+'</fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form><section class="pessoa-conflitos-edicao" data-pessoa-conflitos hidden></section>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
+ const form=m.el.querySelector('form'),b=m.el.querySelector('[data-pessoa-salvar]'),painel=m.el.querySelector('[data-pessoa-conflitos]'),erro=m.el.querySelector('[data-pessoa-erro]');
+ let conciliacao=null;
+ const ler=()=>valoresEdicaoPessoa(Object.fromEntries(new FormData(form)));
+ const limpar=()=>{conciliacao=null;painel.hidden=true;painel.replaceChildren();};
+ const preencher=(d)=>{
+  for(const [k,v] of Object.entries(d)){const el=form.elements[k];if(el){el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:false}));}}
+  form.elements.area.required=!(base&&base.versao>0&&base.area==='');
+ };
+ const rotulo=k=>CAMPOS_PESSOAS.flatMap(g=>g[1]).find(c=>c[0]===k)?.[1]||k;
+ const formatar=(k,v)=>k==='ativo'?(v?'Ativo':'Inativo'):k==='area'?(AREAS_FERIAS[v]||'Não informada'):k==='localidade'?(LOCALIDADES_FERIAS[v]||'Não informada'):v||'Não informado';
+ const mostrar=r=>{
+  conciliacao=r;erro.textContent='';painel.hidden=false;
+  painel.innerHTML='<h3>Confira os campos alterados em outra sessão</h3><p>Os outros dados digitados foram preservados. Escolha qual valor manter em cada campo e depois salve novamente.</p>'+r.conflitos.map(c=>'<label class="campo"><span>'+esc(rotulo(c.k))+'</span><select data-pessoa-escolha="'+esc(c.k)+'"><option value="">Escolher valor</option><option value="servidor">Atual: '+esc(formatar(c.k,c.servidor))+'</option><option value="meu">Meu: '+esc(formatar(c.k,c.meu))+'</option></select></label>').join('')+'<button type="button" class="btn" data-pessoa-aplicar-escolhas>Aplicar escolhas</button><p role="alert" data-pessoa-escolha-erro></p>';
+  painel.scrollIntoView({block:'nearest'});
+  painel.querySelector('[data-pessoa-aplicar-escolhas]').addEventListener('click',()=>{
+   if(!conciliacao)return;
+   const escolhas=[...painel.querySelectorAll('[data-pessoa-escolha]')];
+   if(escolhas.some(el=>!el.value)){painel.querySelector('[data-pessoa-escolha-erro]').textContent='Escolha um valor em todos os campos divergentes.';return;}
+   const r=conciliacao,d={...r.resultado};
+   for(const el of escolhas){const c=r.conflitos.find(x=>x.k===el.dataset.pessoaEscolha);d[c.k]=el.value==='meu'?c.meu:c.servidor;}
+   base=r.atual;limpar();preencher(d);erro.textContent='';toast('Escolhas aplicadas. Confira os dados e clique em Salvar cadastro.');
+  });
+ };
+ form.addEventListener('input',()=>{if(conciliacao)limpar();});
+ form.addEventListener('change',()=>{if(conciliacao)limpar();});
+ const salvar=async()=>{
+  if(b.disabled||!form.reportValidity())return;b.disabled=true;erro.textContent='';
+  try{
+   const d=ler();
+   if(!base&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');
+   const r=await salvarPessoaComConciliacao(d,base);
+   if(!r.salvo){mostrar(r);return;}
+   m.fechar();toast('Cadastro salvo.');
+  }catch(e){if(m.el.isConnected)erro.textContent=['permission-denied','sem_permissao'].includes(e.code)?'Não foi possível salvar o cadastro. Verifique as permissões e a versão do sistema; nenhuma alteração parcial foi aplicada.':e.message;}
+  finally{if(m.el.isConnected)b.disabled=false;}
+ };
  b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
 }
 function prepararPessoas(){

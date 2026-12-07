@@ -271,5 +271,27 @@ try{
  assert.equal(await admin.evaluate(()=>E.cadastro.TECNICO_CENTRAL.nome),'TECNICO CENTRAL CORRIGIDO');
  assert.equal(await admin.evaluate(()=>E.cadastro.TECNICO_CENTRAL.matricula),'CENTRAL-01');
  await admin.getByText('Sem planejamento',{exact:true}).first().waitFor();
+ // Atalho do aviso: lista exata, gravação de contato nas duas fichas, sem revalidar estoque.
+ await admin.evaluate(async()=>{
+  const base={area:'tecnico',localidade:'capital',ativo:true,nascimento:'',admissao:'',email:'',telefone:'',telegram:'',cep:'',logradouro:'',numero:'',complemento:'',bairro:'',cidade:'',estado:''};
+  await salvarPessoa({...base,nome:'WHATS TESTE',matricula:'WHATS-01',regiao:'PR'},0);
+  Object.assign(UI.tc,{busca:'FILTRO SEM RESULTADO',regiao:'SC'});irPara('tecnicos');
+ });
+ const qtdWhats=await admin.evaluate(()=>tecnicosSemWhatsApp().length);
+ await admin.locator('[data-acao="ver-tecnicos-sem-whats"]').click();
+ const janelaWhats=admin.locator('.whatsapp-pendencias-modal');
+ assert.equal(await janelaWhats.locator('[data-whats-tid]').count(),qtdWhats);
+ const pendencia=janelaWhats.locator('[data-whats-tid="WHATS_TESTE"]');
+ await pendencia.waitFor();assert.match(await pendencia.innerText(),/WHATS-01/);
+ const revAntes=await admin.evaluate(async()=>(await Armazem.ler('cadastro/controle_pessoas',{servidor:true})).revisao);
+ await pendencia.locator('[name="telefone"]').fill('123');await pendencia.getByRole('button',{name:'Salvar número'}).click();
+ await pendencia.getByText('Informe um telefone brasileiro válido',{exact:false}).waitFor();
+ await pendencia.locator('[name="telefone"]').fill('(41) 91234-5678');await pendencia.getByRole('button',{name:'Salvar número'}).click();
+ await pendencia.waitFor({state:'detached'});
+ assert.equal(await janelaWhats.locator('[data-whats-tid]').count(),qtdWhats-1);
+ assert.deepEqual(await admin.evaluate(async()=>{
+  const [p,c,r]=await Promise.all([Armazem.ler('pessoas/WHATS-01',{servidor:true}),Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);return [p.telefone,c.t.WHATS_TESTE.telefone,r.revisao];
+ }),['5541912345678','5541912345678',revAntes]);
+ await janelaWhats.locator('.modal-topo [data-fechar]').click();
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

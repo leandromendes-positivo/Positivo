@@ -16,6 +16,79 @@ function filtrarTecnicos(D, s = UI.tc) {
     && (!busca || normBusca(`${t.nome} ${t.nomeOriginal} ${t.cad.matriculaAtual||t.cad.matricula||''} ${t.telefone} ${t.email}`).includes(busca)));
 }
 
+// A mesma lista alimenta o contador e o atalho, independentemente dos filtros do estoque.
+function numeroWhatsAppCadastravel(valor){
+ const v=String(valor??'').trim();
+ if(!/^\+?[\d\s().-]+$/.test(v))return '';
+ let d=soDigitos(v);
+ if(d.length===10||d.length===11)d='55'+d;
+ return /^55[1-9]\d[1-9]\d{7,8}$/.test(d)?d:'';
+}
+function tecnicoAtivoParaContato(c){
+ return !!c&&!c.excluido&&c.pessoaSincronizada!==false&&(c.pessoaSincronizada!==true||c.pessoaAtiva===true);
+}
+function tecnicosSemWhatsApp(D=derivar()){
+ return D.tecnicos.filter(t=>tecnicoAtivoParaContato(t.cad)&&!numeroWhatsAppCadastravel(t.telefone)).sort((a,b)=>comparar(a.nome,b.nome));
+}
+async function salvarWhatsAppPendente(tid,valor,esperado){
+ exigirAdministrador();
+ const numero=numeroWhatsAppCadastravel(valor);
+ if(!numero)throw new Error('Informe um telefone brasileiro válido com DDD (10 ou 11 dígitos, mais o DDI 55 se desejar).');
+ const conferir=(c,p)=>{
+  if(!tecnicoAtivoParaContato(c)||String(c.matricula||'')!==esperado.matricula||String(c.pessoaId||'')!==esperado.pessoaId||String(c.nome||'')!==esperado.nome||c.regiao!==esperado.regiao)throw new Error('O cadastro mudou. Feche e consulte novamente.');
+  if(numeroWhatsAppCadastravel(c.telefone))throw new Error('Este técnico já possui um telefone válido. Atualize a lista; nenhum número foi substituído.');
+  if(c.pessoaSincronizada&&(!p||p.matricula!==c.pessoaId||p.ativo!==true||p.area!=='tecnico'))throw new Error('O vínculo com Colaboradores mudou. Consulte novamente.');
+  if(p&&numeroWhatsAppCadastravel(p.telefone))throw new Error('Já existe um número válido na ficha do colaborador. Confira o cadastro; nenhum dado foi substituído.');
+ };
+ if(Acesso.modo==='firebase'){
+  await Acesso.fs.runTransaction(async tx=>{
+   const ref=Acesso.fs.doc('cadastro/tecnicos'),snap=await tx.get(ref),c=snap.data()?.t?.[tid];
+   const pessoaRef=c?.pessoaSincronizada&&c.pessoaId?Acesso.fs.doc('pessoas/'+c.pessoaId):null;
+   const pessoaSnap=pessoaRef?await tx.get(pessoaRef):null,p=pessoaSnap?.data()||null;
+   conferir(c,p);
+   // Só o telefone muda. Não alterar índice, peças, autorização ou configurações de cobrança.
+   tx.set(ref,{t:{[tid]:{telefone:numero}}},{merge:true});
+   if(pessoaRef)tx.update(pessoaRef,{telefone:numero,versao:(p.versao||0)+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()});
+  });
+  try{
+   const [cad]=await Promise.all([Armazem.ler('cadastro/tecnicos',{servidor:true}),carregarPessoasPrivadas()]);
+   if(cad)E.cadastro=cad.t||{};
+  }catch(e){toast('Telefone salvo. Atualize a lista para consultar o cadastro.','info');}
+ }else{
+  const cad=await Armazem.ler('cadastro/tecnicos'),c=(cad?.t||E.cadastro)[tid],path=c?.pessoaSincronizada&&c.pessoaId?'pessoas/'+c.pessoaId:'',p=path?await Armazem.ler(path):null;
+  conferir(c,p);
+  await Armazem.mesclar('cadastro/tecnicos',{t:{[tid]:{...c,telefone:numero}}},E.existe.cadastro);
+  if(path)await Armazem.gravar(path,{...p,telefone:numero,versao:(p.versao||0)+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()});
+  E.cadastro={...E.cadastro,[tid]:{...c,telefone:numero}};
+  await carregarPessoasPrivadas();
+ }
+ mudou();agendarResumo();
+ return numero;
+}
+function modalTecnicosSemWhatsApp(tid=''){
+ const todos=tecnicosSemWhatsApp(),lista=tid?todos.filter(t=>t.tid===tid):todos,admin=podeAdministrar();
+ const m=abrirModal({administrativo:admin,titulo:tid?'Cadastrar WhatsApp':'Técnicos sem WhatsApp cadastrado',subtitulo:'Identificação por nome, matrícula e Centro de Custo',largura:'larga whatsapp-pendencias-modal',corpo:'<p class="nota" data-whats-contagem>'+plural(lista.length,'técnico sem número válido','técnicos sem número válido')+'.'+(admin?' Informe o DDD e o telefone.':' Solicite o cadastro à administração.')+'</p><div class="whats-pendencias-lista" data-whats-lista>'+lista.map(t=>'<article class="whats-pendente" data-whats-tid="'+esc(t.tid)+'"><div class="whats-pendente-id"><strong>'+esc(t.nome)+'</strong><small>Matrícula: '+esc(t.cad.matriculaAtual||t.cad.matricula||'Não informada')+' · '+esc(t.regiao||'Sem Centro de Custo')+'</small></div>'+(admin?'<form class="whats-pendente-form"><label class="campo"><span>WhatsApp</span><input type="tel" name="telefone" maxlength="25" autocomplete="off" inputmode="tel" placeholder="(41) 99999-9999" value="'+esc(t.telefone||'')+'" required></label><button type="submit" class="btn prim pequeno">Salvar número</button><p role="alert" data-whats-erro></p></form>':'')+'</article>').join('')+'</div><p class="nota" data-whats-vazio '+(lista.length?'hidden':'')+'>Nenhum técnico pendente neste recorte.</p>',rodape:'<button class="btn" data-fechar>Fechar</button>'});
+ const raiz=m.el.querySelector('[data-whats-lista]');
+ for(const linha of raiz.querySelectorAll('[data-whats-tid]')){
+  const t=lista.find(t=>t.tid===linha.dataset.whatsTid),f=linha.querySelector('form');if(!f)continue;
+  const esperado={matricula:String(t.cad.matricula||''),pessoaId:String(t.cad.pessoaId||''),nome:String(t.cad.nome||''),regiao:t.cad.regiao},b=f.querySelector('button'),erro=f.querySelector('[data-whats-erro]');
+  f.addEventListener('submit',async e=>{
+   e.preventDefault();if(b.disabled||!f.reportValidity())return;
+   b.disabled=true;erro.textContent='';
+   try{
+    await salvarWhatsAppPendente(t.tid,f.elements.telefone.value,esperado);
+    if(!m.el.isConnected)return;
+    linha.remove();
+    const restantes=raiz.querySelectorAll('[data-whats-tid]').length;
+    m.el.querySelector('[data-whats-contagem]').textContent=restantes?plural(restantes,'técnico sem número válido','técnicos sem número válido')+'.':'Todos os números deste recorte foram cadastrados.';
+    m.el.querySelector('[data-whats-vazio]').hidden=restantes>0;
+    toast('WhatsApp cadastrado com sucesso.');
+   }catch(e){if(m.el.isConnected)erro.textContent=erroAmigavel(e).message;}
+   finally{if(b.isConnected)b.disabled=false;}
+  });
+ }
+}
+
 function renderTecnicos() {
   if (UI.tid) return renderFicha(UI.tid);
   const D = derivar();
@@ -26,11 +99,11 @@ function renderTecnicos() {
     novas: (t) => t.novasQtd, media: (t) => t.mediaDiasDev,
   });
   const semDados = D.tecnicos.filter((t) => !t.cad.excluido&&!t.temDados).length;
-  const semWhats = D.tecnicos.filter((t) => !t.cad.excluido&&t.temDados && !t.telefone).length;
+  const semWhats = tecnicosSemWhatsApp(D).length;
 
   return `
     <div class="abas" role="tablist" aria-label="Situação dos cadastros">${[['ativos','Ativos'],['excluidos','Excluídos da relação']].map(([valor,nome])=>`<button class="aba ${(s.situacao||'ativos')===valor?'ativa':''}" role="tab" aria-selected="${(s.situacao||'ativos')===valor}" data-acao="tecnicos-situacao" data-situacao="${valor}">${nome}<span class="contador">${D.tecnicos.filter(t=>(!!t.cad.excluido)===(valor==='excluidos')&&(valor==='excluidos'||t.cad.pessoaSincronizada!==false)).length}</span></button>`).join('')}</div>
-    ${semWhats ? `<div class="faixa neutra compacta">${icone("whatsapp")}<div><strong>${plural(semWhats, "técnico está", "técnicos estão")} sem WhatsApp cadastrado</strong><span>Com o número salvo, o botão Cobrar abre a conversa já com a mensagem pronta.</span></div></div>` : ""}
+    ${semWhats ? `<div class="faixa neutra compacta faixa-whats-pendentes" role="region" aria-label="WhatsApp pendente">${icone("whatsapp")}<div><strong>${plural(semWhats, "técnico está", "técnicos estão")} sem WhatsApp cadastrado</strong><span>Com o número salvo, o botão Cobrar abre a conversa já com a mensagem pronta.</span></div><button type="button" class="btn pequeno" data-acao="ver-tecnicos-sem-whats">${icone("pessoas")}Ver ${semWhats===1?"técnico":"técnicos"} (${fmtNum(semWhats)})</button></div>` : ""}
     <div class="barra-filtros">
       <select data-mudar="regiao-tc" aria-label="Região"><option value="">Todas as regiões</option>${D.regioes.map((r) => `<option value="${esc(r)}"${s.regiao === r ? " selected" : ""}>${esc(r)}</option>`).join("")}</select>
       <label class="busca-campo">${icone("busca")}<input type="search" placeholder="Buscar nome, matrícula, telefone ou e-mail" value="${esc(s.busca)}" data-digitar="busca-tc" aria-label="Buscar"></label>
@@ -54,7 +127,7 @@ function renderTecnicos() {
         <td><span class="celula-tec">${avatar(t.nome, t.tipo)}<span><button class="link-forte" data-acao="tecnico" data-tid="${esc(t.tid)}">${esc(t.nome)}</button>${t.cad.apelido ? `<small class="sub-celula">${esc(t.nomeOriginal)}</small>` : ""}</span></span></td>
         <td class="mono">${esc(t.cad.matriculaAtual||t.cad.matricula||"—")}</td>
         <td>${regiaoTag(t.regiao)}<small class="sub-celula">${LOCALIDADES[t.localidade] || LOCALIDADES[""]}</small></td>
-        <td>${t.telefone ? `<span class="mono nowrap">${esc(fmtTelefone(t.telefone))}</span>` : `<button class="link" data-acao="editar-tecnico" data-tid="${esc(t.tid)}">Cadastrar</button>`}</td>
+        <td>${numeroWhatsAppCadastravel(t.telefone) ? `<span class="mono nowrap">${esc(fmtTelefone(t.telefone))}</span>` : podeAdministrar()&&tecnicoAtivoParaContato(t.cad)?`<button class="btn pequeno" data-acao="cadastrar-whats-tecnico" data-tid="${esc(t.tid)}">Cadastrar</button>`:`<span class="nota">Não cadastrado</span>`}</td>
         <td class="num">${fmtNum(t.nUsadas)}</td><td class="num">${fmtNum(t.nRmdf)}</td>
         <td class="num ${t.nAtrasadas ? "txt-crit" : ""}">${fmtNum(t.nAtrasadas)}</td>
         <td class="num">${t.retornos.length ? `${t.maxDias} d` : "—"}</td>

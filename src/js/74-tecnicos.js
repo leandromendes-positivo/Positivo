@@ -57,7 +57,8 @@ async function salvarWhatsAppPendente(tid,valor,esperado){
  }else{
   const cad=await Armazem.ler('cadastro/tecnicos'),c=(cad?.t||E.cadastro)[tid],path=c?.pessoaSincronizada&&c.pessoaId?'pessoas/'+c.pessoaId:'',p=path?await Armazem.ler(path):null;
   conferir(c,p);
-  await Armazem.mesclar('cadastro/tecnicos',{t:{[tid]:{...c,telefone:numero}}},E.existe.cadastro);
+  await Armazem.gravar('cadastro/tecnicos',{...cad,t:{...(cad?.t||E.cadastro),[tid]:{...c,telefone:numero}}});
+  E.existe.cadastro=true;
   if(path)await Armazem.gravar(path,{...p,telefone:numero,versao:(p.versao||0)+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()});
   E.cadastro={...E.cadastro,[tid]:{...c,telefone:numero}};
   await carregarPessoasPrivadas();

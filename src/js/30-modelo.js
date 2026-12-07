@@ -78,11 +78,11 @@ const caminhoParte = (tipo, regiao, gen, parte) => `dados/${tipo === "usadas" ? 
 function decodificarUsada(l, regiao) {
   return { k: l[0], tid: l[1], regiao, nf: l[2], remessa: l[3], mat: l[4], chamado: l[5], dataFT: l[6] || null, qtd: l[7], desde: l[8], matSol: l[9] || "", qtdUso: l[10] || l[7], ...(l[11]?{episodio:l[11]}:{}), ...(l[12]?{perdaBaixada:l[12]}:{}), ...(l[13]||{}) };
 }
-const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0, ...(u.ref?[{ref:u.ref,idRef:u.idRef,matricula:u.matricula,tipoEnvio:u.tipoEnvio||'',...(u.bloqueioCobranca?{bloqueioCobranca:u.bloqueioCobranca}:{})}]:[])];
+const codificarUsada = (u) => [u.k, u.tid, u.nf, u.remessa, u.mat, u.chamado, u.dataFT || "", u.qtd, u.desde, u.matSol || "", u.qtdUso || u.qtd, u.episodio || "", u.perdaBaixada || 0, ...(u.ref?[{ref:u.ref,idRef:u.idRef,matricula:u.matricula,tipoEnvio:u.tipoEnvio||'',linhasOrigem:u.linhasOrigem||1,alertasOrigem:u.alertasOrigem||[],...(u.bloqueioCobranca?{bloqueioCobranca:u.bloqueioCobranca}:{})}]:[])];
 function decodificarNova(l, regiao) {
   return { tid: l[0], regiao, mat: l[1], tipoEnvio: l[2], qtd: l[3], linhas: l[4], desde: l[5], ...(l[6]?{episodio:l[6]}:{}), ...(l[7]||{}) };
 }
-const codificarNova = (n) => [n.tid, n.mat, n.tipoEnvio, n.qtd, n.linhas, n.desde, n.episodio || "", ...(n.ref?[{k:n.k,ref:n.ref,idRef:n.idRef,matricula:n.matricula,nf:n.nf||"",remessa:n.remessa||"",chamado:n.chamado||"",...(n.bloqueioCobranca?{bloqueioCobranca:n.bloqueioCobranca}:{})}]:[])];
+const codificarNova = (n) => [n.tid, n.mat, n.tipoEnvio, n.qtd, n.linhas, n.desde, n.episodio || "", ...(n.ref?[{k:n.k,ref:n.ref,idRef:n.idRef,matricula:n.matricula,nf:n.nf||"",remessa:n.remessa||"",chamado:n.chamado||"",linhasOrigem:n.linhasOrigem||n.linhas||1,alertasOrigem:n.alertasOrigem||[],...(n.bloqueioCobranca?{bloqueioCobranca:n.bloqueioCobranca}:{})}]:[])];
 
 /** Lê as partes de um arquivo do índice e devolve as linhas decodificadas. */
 async function lerArquivoDoIndice(chave, ent, servidor = false) {
@@ -93,7 +93,9 @@ async function lerArquivoDoIndice(chave, ent, servidor = false) {
   if (partes.some((p,i) => !p || !Array.isArray(p.itens) || (p.gen && p.gen!==ent.gen) || (p.parte!=null && p.parte!==i) || (p.total!=null && p.total!==ent.partes))) throw Object.assign(new Error('Uma parte do estoque não está disponível. Recarregue antes de importar novamente.'), { amigavel: true });
   const linhas = [];
   for (const p of partes) if (p && Array.isArray(p.itens)) for (const l of p.itens) linhas.push(l);
-  return linhas.map((l) => (tipo === "novas" ? decodificarNova(l, regiao) : decodificarUsada(l, regiao)));
+  const decodificadas=linhas.map((l) => (tipo === "novas" ? decodificarNova(l, regiao) : decodificarUsada(l, regiao)));
+  if(ent.politicaQuantidades===2&&(decodificadas.length!==ent.itens||somar(decodificadas,i=>i.qtd)!==ent.qtd))throw new Error('O saldo gravado de '+chave+' não corresponde ao índice. Recarregue o estoque.');
+  return decodificadas;
 }
 
 async function lerFotosDoIndice(indice, servidor=false) {

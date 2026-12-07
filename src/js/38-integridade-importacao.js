@@ -164,7 +164,7 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
   const leg=legados.filter(u=>u.tid===i.tid&&u.mat===i.mat&&(tipo==='novas'?u.tipoEnvio===i.tipoEnvio:u.nf===i.nf&&u.remessa===i.remessa&&u.chamado===i.chamado&&(tipo!=='usadas'||(u.dataFT||'')===(i.dataFT||''))));
   const candidato=leg.length===1&&lido.itens.filter(x=>x.tid===i.tid&&x.mat===i.mat&&(tipo==='novas'?x.tipoEnvio===i.tipoEnvio:x.ref===i.ref)).length===1&&leg[0].qtd===i.qtd?leg[0]:null;
   if(candidato)vistos.add(candidato);
-  const historico=revisoes.filter(r=>r.motivo==='saida'&&(r.ref===i.ref||referenciaComplementarImportacao(r,i,tipo)));
+  const historico=revisoes.filter(r=>r.tipo===tipo&&r.motivo==='saida'&&(r.ref===i.ref||referenciaComplementarImportacao(r,i,tipo)));
   if((!ant&&historico.length)||(ant&&i.qtd>ant.qtd&&historico.length))reentradas.push({tecnico:i.tecNome,regiao:R,tipo,mat:i.mat,chamado:i.chamado,nf:i.nf,remessa:i.remessa,qtd:i.qtd,antes:ant?.qtd||0});
   const continua=ant&&i.qtd<=ant.qtd;
   const episodio=continua?ant.episodio||lote:lote;

@@ -27,7 +27,7 @@ function rotuloConferenciaRigorosa(i){
 function painelConferenciasRigorosas(){
  if(!podeAdministrar()||(Acesso.modo!=='firebase'&&E.indice.integridade!==1))return '';
  const s=UIConferencias;
- return '<section class="cartao conferencias-rigorosas"><header class="cartao-topo"><div><h2>Conferência de saídas e divergências</h2><p>As pendências de origem do último relatório ficam separadas das saídas. Corrija os documentos na origem; nenhuma referência incompleta permite cobrança ou baixa.</p></div><button class="btn pequeno" data-acao="conferencia-recarregar" '+(s.carregando?'disabled':'')+'>Atualizar</button></header><div class="cartao-corpo">'+
+ return '<section class="cartao conferencias-rigorosas"><header class="cartao-topo"><div><h2>Conferência de saídas e divergências</h2><p>Os alertas de referência do último relatório não retiram peças do estoque. Conferências de saídas são separadas; nenhum alerta confirma devolução.</p></div><button class="btn pequeno" data-acao="conferencia-recarregar" '+(s.carregando?'disabled':'')+'>Atualizar</button></header><div class="cartao-corpo">'+
  (s.erro?'<p role="alert" class="nota">'+esc(s.erro)+'</p>':'')+
  '<div class="barra-filtros"><label class="campo"><span>Pesquisar referência ou técnico</span><input type="search" data-conferencia-busca value="'+esc(s.busca)+'" placeholder="Nome, material, chamado, NF ou remessa"></label><label class="campo"><span>Situação</span><select data-mudar="conferencia-status">'+[['pendentes','Pendentes'],['resolvidas','Conferidas'],['todos','Todas']].map(([v,n])=>'<option value="'+v+'" '+(s.status===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div>'+
  '<div data-conferencia-resultados>'+tabelaConferenciasRigorosas()+'</div></div></section>';

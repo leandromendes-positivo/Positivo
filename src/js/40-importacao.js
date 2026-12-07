@@ -271,7 +271,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   }
 
   let autorizacao=null,cadastroBase=E.cadastro,catalogoBase=E.catalogo,fontesRigorosas=[],revisoes=[],historicoImportacoes=[],revisaoCadastro=0;
-  const bloqueados={...(indiceBase.gruposBloqueados||{})};
+  const bloqueados={...(indiceBase.gruposBloqueados||{})},conciliacoes={...(indiceBase.conciliacoes||{})};
   if(rigorosa){
     aoProgresso('Validando a lista de colaboradores cadastrados…');
     revisaoCadastro=(await Armazem.ler('cadastro/controle_pessoas',{servidor:true}))?.revisao||0;
@@ -300,6 +300,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
       if(antigo||(r.itens.length>0&&l.hash&&indiceBase.anterior?.[chave]?.hash===l.hash&&atual?.hash!==l.hash))throw new Error('Relatório já substituído detectado: '+l.nome+'. Exporte uma nova foto atual do sistema. Nenhum saldo foi alterado.');
       recebidosRigorosos.push({chave,rel:r});
       bloqueados[chave]=r.bloqueado;
+      conciliacoes[chave]={...r.conciliacao,lote,dataRelatorio,bloqueado:r.bloqueado};
       if(!r.bloqueado)grupos.set(chave,r);
       continue;
     }
@@ -346,11 +347,13 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
     const r = rigorosa?await compararFotoRigorosa(l,hoje,agoraS,lote,fotoBase,autorizacao,revisoes,extravios):compararFoto(l, hoje, agoraS, lote, fotoBase, extravios);
     if(rigorosa){conferencias.push(...r.conferencias);reentradas.push(...r.reentradas);}
     fotos.set(chave, r);
-    resultados.push({ nome: l.nome, regiao: l.regiao, tipo: l.tipo, linhas: l.linhasLidas, avisos: l.avisos||[], ...(rigorosa?{hash:l.hash||'',hashRigoroso:l.hashRigoroso,dataRelatorio,ignoradasDetalhes:l.ignoradosRigorosos.slice(0,40)}:{}), ...r.resumo });
+    resultados.push({ nome: l.nome, regiao: l.regiao, tipo: l.tipo, linhas: l.linhasLidas, avisos: l.avisos||[], ...(rigorosa?{hash:l.hash||'',hashRigoroso:l.hashRigoroso,dataRelatorio,ignoradasDetalhes:l.ignoradosRigorosos.filter(i=>i.categoria==='pendencia_origem').slice(0,40),conciliacao:l.conciliacao}:{}), ...r.resumo });
   }
   if(!rigorosa)reconciliarRmdfNoLote(fotos, fotoBase);
   else {
-    for(const {rel:l} of recebidosRigorosos.filter(x=>x.rel.bloqueado))resultados.push({nome:l.nome,regiao:l.regiao,tipo:l.tipo,linhas:l.linhasLidas,hash:l.hash||'',hashRigoroso:l.hashRigoroso,dataRelatorio,bloqueado:true,qtd:0,ignoradas:l.ignoradosRigorosos.length,qtdIgnorada:somar(l.ignoradosRigorosos,i=>i.qtd),ignoradasDetalhes:l.ignoradosRigorosos.slice(0,40),avisos:['Nenhum saldo válido: o relatório anterior foi preservado e este grupo foi suspenso das cobranças.']});
+    // Pendências de origem são registradas integralmente, por lote, mas nunca viram baixa ou cobrança.
+    for(const {rel:l} of recebidosRigorosos)for(const i of l.pendenciasOrigem||[]){const d=dadosSaidaRigorosa(i,l.tipo,lote,hoje,agoraS,'referencia_incompleta',i.qtd,0);conferencias.push({...d,linhaOrigem:i.linhaOrigem||0,detalheMotivo:i.motivoOrigem,descricao:String(i.desc||'').slice(0,300)});}
+    for(const {rel:l} of recebidosRigorosos.filter(x=>x.rel.bloqueado))resultados.push({nome:l.nome,regiao:l.regiao,tipo:l.tipo,linhas:l.linhasLidas,hash:l.hash||'',hashRigoroso:l.hashRigoroso,dataRelatorio,bloqueado:true,qtd:0,ignoradas:l.ignoradosRigorosos.length,qtdIgnorada:somar(l.ignoradosRigorosos,i=>i.qtd),ignoradasDetalhes:l.ignoradosRigorosos.filter(i=>i.categoria==='pendencia_origem').slice(0,40),conciliacao:l.conciliacao,avisos:['Nenhum saldo válido: o relatório anterior foi preservado e este grupo foi suspenso das cobranças.']});
     if(!(await opcoes.confirmarIntegridade?.({resultados,conferencias:conferencias.length,dataRelatorio,avisos,reentradas})))throw new Error('Importação não confirmada. Nenhum saldo foi alterado.');
     if(reentradas.length&&!(await opcoes.confirmarReentrada?.(reentradas)))throw new Error('Referências anteriormente retiradas reapareceram. Confira os documentos de entrada antes de importar.');
   }
@@ -408,7 +411,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   }
   const cadastroPortal=structuredClone(cadastroBase);
   for(const [tid,c] of Object.entries(novosTecs))cadastroPortal[tid]={...cadastroPortal[tid],...c};
-  const controleRigoroso=rigorosa?{integridade:1,loteRigoroso:lote,revisaoCadastro,autorizados:autorizacao.autorizados,gruposBloqueados:bloqueados}:{};
+  const controleRigoroso=rigorosa?{integridade:1,loteRigoroso:lote,revisaoCadastro,autorizados:autorizacao.autorizados,gruposBloqueados:bloqueados,conciliacoes}:{};
   if(rigorosa)for(const tipo of ['usadas','novas','rmdf'])fotoPortal[tipo]=fotoPortal[tipo].filter(i=>filtroPecaRigorosa(i,tipo,controleRigoroso));
   const portal=await prepararSaldosTecnicos(fotoPortal.usadas,fotoPortal.novas,cadastroPortal,{...catalogoBase,...novosMats},versao,fotoPortal.rmdf);
   const reversivel=Object.fromEntries([...fotos.keys()].map(c=>[c,!rigorosa]));

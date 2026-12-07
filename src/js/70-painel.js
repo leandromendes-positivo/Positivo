@@ -85,10 +85,11 @@ function cardsTiposPecasPainel(D){
   };
   const montar=(tipo,rotulo,lista,ic,classe,acao,rodape)=>{
     const b=base(tipo),qtd=somar(lista,i=>i.qtd),conhecida=b.conhecida||lista.length>0;
+    const pendentes=somar(Object.entries(E.indice.conciliacoes||{}).filter(([k])=>k.startsWith(tipo+':')),([,c])=>c.qtdPendente||0);
     const atrasadas=somar(lista.filter(i=>tipo==='novas'?i.dias>i.prazo:i.atrasada),i=>i.qtd);
     const sub=conhecida?plural(new Set(lista.map(i=>i.tid)).size,'técnico com peças','técnicos com peças')+(b.legada?' · base anterior à validação':b.suspensa?' · há relatórios suspensos':b.parcial?' · base parcial':''):(b.suspensa?'Relatórios suspensos · conferir importação':'Aguardando relatório de '+rotulo.toLowerCase());
     const partes=tipo==='novas'?[{nome:'Dentro do limite',valor:b.conhecida?estoque.dentro.length:null,cor:'good'},{nome:'Em excesso',valor:b.conhecida?estoque.acima.length:null,cor:'serious'},{nome:'Sem limite',valor:b.conhecida?estoque.semLimite.length:null,cor:'muted'}]:[{nome:'No prazo',valor:conhecida?Math.max(0,qtd-atrasadas):null,cor:'good'},{nome:'Em atraso',valor:conhecida?atrasadas:null,cor:'crit'}];
-    return kpiOperacional({tipo:classe,rotulo,valor:conhecida?fmtNum(qtd):'—',unidade:'peças com técnicos',sub:esc(sub),legenda:tipo==='novas'?'Técnicos por limite de estoque':'Peças por prazo',partes,rodape,acao,icone:ic});
+    return kpiOperacional({tipo:classe,rotulo,valor:conhecida?fmtNum(qtd):'—',unidade:E.indice.integridade===1?'peças validadas':'peças com técnicos',sub:esc(sub+(pendentes?' · '+fmtNum(pendentes)+' unidades declaradas pendentes de referência':'')),legenda:tipo==='novas'?'Técnicos por limite de estoque':'Peças por prazo',partes,rodape,acao,icone:ic});
   };
   const novas=D.tecnicos.flatMap(t=>t.novasLinhas);
   return '<section class="kpis indicadores-operacao indicadores-pecas" aria-label="Estoque por tipo de peça">'+

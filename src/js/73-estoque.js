@@ -26,7 +26,7 @@ function renderEstoque() {
   const contagem = (st) => base.filter((t) => (!s.regiao || t.regiao === s.regiao) && t.statusNovas === st).length;
 
   const kpis = `<div class="kpis kpis-4">
-    ${kpi({ rotulo: "Peças novas com técnicos", valor: fmtNum(k.novas), sub: `${plural(k.novasTecnicos, "técnico", "técnicos")} com estoque acompanhado` })}
+    ${kpi({ rotulo: "Peças novas para o limite", valor: fmtNum(k.novas), sub: `Saldo físico validado: ${fmtNum(somar(D.tecnicos,t=>t.novasTodas))} · exclui tipos configurados do limite` })}
     ${kpi({ rotulo: "Média por técnico", valor: fmtNum1(k.mediaNovas), sub: cfg.meta ? `limite padrão: ${cfg.meta} peças por técnico` : "sem limite padrão configurado" })}
     ${kpi({ rotulo: "Dentro do limite", valor: fmtNum(k.dentro), classe: "bom", sub: "estoque menor, inclusive zero, está regular", acao: `data-acao="status-es" data-status="ideal"` })}
     ${kpi({ rotulo: "Acima do limite", valor: fmtNum(k.acima), classe: k.acima ? "grave" : "", sub: "excesso para recolher ou redistribuir", acao: `data-acao="status-es" data-status="acima"` })}

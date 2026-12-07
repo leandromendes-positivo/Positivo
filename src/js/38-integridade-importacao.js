@@ -64,14 +64,16 @@ function motivoLinhaRigorosa(i,tipo){
  return '';
 }
 async function analisarRelatorioRigoroso(lido,autorizacao){
- const aceitos=[],ignorados=[],grupos=new Map();let reconhecidos=0,zeros=0;
+ const aceitos=[],ignorados=[],pendenciasOrigem=[],grupos=new Map();let reconhecidos=0,zeros=0,qtdOrigem=0,qtdForaCadastro=0,linhasForaCadastro=0,qtdInvalida=0;
  for(const it of lido.itens||[]){
+  const qtd=Number.isSafeInteger(it.qtd)&&it.qtd>0?it.qtd:0;qtdOrigem+=qtd;
+  if(!Number.isSafeInteger(it.qtd)||it.qtd<0)qtdInvalida++;
   const p=nomeValidoImportacao(it.tecNome)?autorizacao.nomes.get(lido.regiao+'|'+nomeImportacao(it.tecNome)):null;
-  const rejeitar=motivo=>ignorados.push({linha:it.linhaOrigem||0,tecnico:String(it.tecNome||'').slice(0,120),mat:String(it.mat||'').slice(0,120),qtd:Number.isSafeInteger(it.qtd)&&it.qtd>0?it.qtd:0,chamado:String(it.chamado||'').slice(0,120),motivo});
-  if(!p){rejeitar('Técnico não autorizado, identificação numérica ou nome divergente');continue;}
+  const rejeitar=(motivo,categoria)=>ignorados.push({linha:it.linhaOrigem||0,tecnico:String(it.tecNome||'').slice(0,120),mat:String(it.mat||'').slice(0,120),qtd,chamado:String(it.chamado||'').slice(0,120),motivo,categoria});
+  if(!p){qtdForaCadastro+=qtd;linhasForaCadastro++;rejeitar('Técnico não autorizado, identificação numérica ou nome divergente','fora_cadastro');continue;}
   reconhecidos++;
   const i={...it,...dadosPecaRigorosa(it,lido.tipo,p),tecChave:p.chave,tecNome:p.nome};
-  const motivo=motivoLinhaRigorosa(i,lido.tipo);if(motivo){rejeitar(motivo);continue;}
+  const motivo=motivoLinhaRigorosa(i,lido.tipo);if(motivo){rejeitar(motivo,'pendencia_origem');pendenciasOrigem.push({...i,qtd,motivoOrigem:motivo});continue;}
   if(i.qtd===0){zeros++;continue;}
   i.ref=identidadePecaRigorosa(i,lido.tipo);
   if(!grupos.has(i.ref))grupos.set(i.ref,[]);
@@ -79,12 +81,16 @@ async function analisarRelatorioRigoroso(lido,autorizacao){
  }
  for(const [ref,lista] of grupos){
   // Duplicatas indistinguíveis não são somadas: a origem deve informar a quantidade consolidada.
-  if(lista.length>1){for(const i of lista)ignorados.push({linha:i.linhaOrigem||0,tecnico:i.tecNome,mat:i.mat,qtd:i.qtd,chamado:i.chamado,motivo:'Referência duplicada e indistinguível — conferir quantidade na origem'});continue;}
+  if(lista.length>1){for(const i of lista){const motivo='Referência duplicada e indistinguível — conferir quantidade na origem';ignorados.push({linha:i.linhaOrigem||0,tecnico:i.tecNome,mat:i.mat,qtd:i.qtd,chamado:i.chamado,motivo,categoria:'pendencia_origem'});pendenciasOrigem.push({...i,motivoOrigem:motivo});}continue;}
   const i=lista[0];i.idRef=await assinaturaImportacaoRigorosa(ref);aceitos.push(i);
  }
  const hashRigoroso=await assinaturaImportacaoRigorosa(aceitos.map(i=>[i.ref,i.qtd]).sort((a,b)=>a[0].localeCompare(b[0])));
+ const qtdAceita=somar(aceitos,i=>i.qtd),qtdPendente=somar(pendenciasOrigem,i=>i.qtd);
+ const motivos={};for(const i of ignorados){const m=motivos[i.motivo]||(motivos[i.motivo]={linhas:0,qtd:0,categoria:i.categoria});m.linhas++;m.qtd+=i.qtd;}
+ if(qtdOrigem!==qtdAceita+qtdForaCadastro+qtdPendente)throw new Error('Divergência interna na soma da planilha. Nenhum saldo foi alterado.');
+ const conciliacao={qtdOrigem,qtdAceita,qtdForaCadastro,qtdPendente,qtdCadastrados:qtdAceita+qtdPendente,linhasOrigem:(lido.itens||[]).length,linhasAceitas:aceitos.length,linhasForaCadastro,linhasPendentes:pendenciasOrigem.length,linhasQuantidadeInvalida:qtdInvalida,linhasZeradas:zeros,motivos:Object.entries(motivos).map(([motivo,v])=>({motivo,...v}))};
  const bloqueado=!!((lido.itens||[]).length&&!aceitos.length&&!zeros);
- return {...lido,itens:aceitos,ignoradosRigorosos:ignorados,reconhecidos,zeros,bloqueado,hashRigoroso};
+ return {...lido,itens:aceitos,ignoradosRigorosos:ignorados,pendenciasOrigem,conciliacao,reconhecidos,zeros,bloqueado,hashRigoroso};
 }
 function pecaAutorizadaRigorosa(i,autorizados){
  return Object.hasOwn(autorizados||{},chaveAutorizacaoImportacao(i.tid,i.regiao))&&(!i.matricula||autorizados[chaveAutorizacaoImportacao(i.tid,i.regiao)]===i.matricula);
@@ -127,7 +133,9 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
  for(const i of legados)if(!vistos.has(i))conferencias.push(dadosSaidaRigorosa(i,tipo,lote,hoje,agoraS,'legado',i.qtd,0));
  for(const [ref,ant] of porRef){
   const saldo=novasPorRef.get(ref)?.qtd||0,qtd=Math.max(0,ant.qtd-saldo);
-  if(qtd)conferencias.push(dadosSaidaRigorosa(ant,tipo,lote,hoje,agoraS,'saida',qtd,saldo));
+  // Uma referência incompleta na foto atual não prova que a anterior saiu.
+  const inconclusiva=(lido.pendenciasOrigem||[]).some(i=>i.tid===ant.tid&&(!i.mat||i.mat===ant.mat));
+  if(qtd)conferencias.push(dadosSaidaRigorosa(ant,tipo,lote,hoje,agoraS,inconclusiva?'referencia_incompleta_anterior':'saida',qtd,saldo));
  }
  const entradas=novas.filter(i=>!porRef.has(i.ref)).length;
  return {linhas:novas,devolvidas:[],movimentos:[],conferencias,reentradas,resumo:{entradas,mantidos:novas.length-entradas,alterados:novas.filter(i=>porRef.has(i.ref)&&porRef.get(i.ref).qtd!==i.qtd).length,saidas:conferencias.filter(i=>i.motivo==='saida').length,saidasQtd:0,saidasDevolvidasQtd:0,saidasConferenciaQtd:somar(conferencias.filter(i=>i.motivo==='saida'),i=>i.qtd),qtd:somar(novas,i=>i.qtd),itens:novas.length,ignoradas:lido.ignoradosRigorosos.length,qtdIgnorada:somar(lido.ignoradosRigorosos,i=>i.qtd)}};

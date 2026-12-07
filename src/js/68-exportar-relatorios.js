@@ -35,10 +35,12 @@ async function exportarRelatorio(formato) {
   if (!relatorioPronto()) throw new Error('Aguarde a consulta completa do histórico antes de exportar.');
   if (Acesso.modo === 'firebase' && (!Acesso.usuario?.uid || !Acesso.perfil?.ativo)) throw new Error('Entre com sua conta autorizada para exportar.');
   // Cópia independente: mudanças de filtro ou do banco durante a geração não misturam os dados.
-  const r = structuredClone(calcularRelatorio()), sessao = `${Acesso.modo}|${Acesso.usuario?.uid || ''}`;
+  const r = structuredClone(calcularRelatorio()), sessao = `${Acesso.modo}|${Acesso.usuario?.uid || ''}`,central=cadastroCentralEmUso(),assinatura=assinaturaRelacaoAtual();
   UIrelatorios.exportando = formato; renderizar(true);
   try {
+    if(central)await conferirRelacaoParaExportar(assinatura);
     const blob = formato === 'pdf' ? await gerarPdfRelatorio(r) : await gerarExcelRelatorio(r, formato);
+    if(central)await conferirRelacaoParaExportar(assinatura);
     if (sessao !== `${Acesso.modo}|${Acesso.usuario?.uid || ''}` || E.status !== 'pronto' || (Acesso.modo === 'firebase' && !Acesso.perfil?.ativo)) throw new Error('A sessão mudou. Entre novamente antes de exportar.');
     await baixarArquivoRelatorio(blob, `positivo-${formato === 'pdf' ? 'resumo' : formato === 'simples' ? 'dados-simples' : 'com-indicadores'}-${r.inicio}-a-${r.fim}.${formato === 'pdf' ? 'pdf' : 'xlsx'}`);
     toast(formato === 'simples' ? 'Excel simples pronto, com todos os dados do recorte.' : formato === 'pdf' ? 'PDF pronto: resumo em 2 páginas.' : 'Excel pronto: indicadores e prioridades em 2 abas.');

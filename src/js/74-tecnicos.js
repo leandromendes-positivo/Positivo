@@ -11,7 +11,7 @@ function botaoRelacaoTecnico(t, compacto = true) {
 function filtrarTecnicos(D, s = UI.tc) {
   const busca = normBusca(s.busca);
   const excluidos=s.situacao==='excluidos';
-  return D.tecnicos.filter(t => (!!t.cad?.excluido===excluidos)&&(excluidos||t.cad.pessoaSincronizada!==false)&&(excluidos||t.cad.pessoaSincronizada===true&&t.cad.pessoaAtiva===true||t.temDados || s.mostrarSemDados || !!busca)
+  return D.tecnicos.filter(t => (excluidos?!!t.cad?.excluido:tecnicoNaRelacaoAtual(t.tid))&&(excluidos||t.cad.pessoaSincronizada===true||t.temDados || s.mostrarSemDados || !!busca)
     && (!s.regiao || t.regiao === s.regiao)
     && (!busca || normBusca(`${t.nome} ${t.nomeOriginal} ${t.cad.matriculaAtual||t.cad.matricula||''} ${t.telefone} ${t.email}`).includes(busca)));
 }
@@ -28,7 +28,7 @@ function tecnicoAtivoParaContato(c){
  return !!c&&!c.excluido&&c.pessoaSincronizada!==false&&(c.pessoaSincronizada!==true||c.pessoaAtiva===true);
 }
 function tecnicosSemWhatsApp(D=derivar()){
- return D.tecnicos.filter(t=>tecnicoAtivoParaContato(t.cad)&&!numeroWhatsAppCadastravel(t.telefone)).sort((a,b)=>comparar(a.nome,b.nome));
+ return tecnicosDaRelacaoAtual(D).filter(t=>!numeroWhatsAppCadastravel(t.telefone)).sort((a,b)=>comparar(a.nome,b.nome));
 }
 async function salvarWhatsAppPendente(tid,valor,esperado){
  exigirAdministrador();
@@ -99,11 +99,11 @@ function renderTecnicos() {
     nome: (t) => t.nome, usadas: (t) => t.nUsadas, rmdf: t=>t.nRmdf, atrasadas: (t) => t.nAtrasadas, maxDias: (t) => t.maxDias,
     novas: (t) => t.novasQtd, media: (t) => t.mediaDiasDev,
   });
-  const semDados = D.tecnicos.filter((t) => !t.cad.excluido&&!t.temDados).length;
+  const semDados = tecnicosDaRelacaoAtual(D).filter(t=>!t.temDados).length;
   const semWhats = tecnicosSemWhatsApp(D).length;
 
   return `
-    <div class="abas" role="tablist" aria-label="Situação dos cadastros">${[['ativos','Ativos'],['excluidos','Excluídos da relação']].map(([valor,nome])=>`<button class="aba ${(s.situacao||'ativos')===valor?'ativa':''}" role="tab" aria-selected="${(s.situacao||'ativos')===valor}" data-acao="tecnicos-situacao" data-situacao="${valor}">${nome}<span class="contador">${D.tecnicos.filter(t=>(!!t.cad.excluido)===(valor==='excluidos')&&(valor==='excluidos'||t.cad.pessoaSincronizada!==false)).length}</span></button>`).join('')}</div>
+    <div class="abas" role="tablist" aria-label="Situação dos cadastros">${[['ativos','Ativos'],['excluidos','Excluídos da relação']].map(([valor,nome])=>`<button class="aba ${(s.situacao||'ativos')===valor?'ativa':''}" role="tab" aria-selected="${(s.situacao||'ativos')===valor}" data-acao="tecnicos-situacao" data-situacao="${valor}">${nome}<span class="contador">${(valor==='excluidos'?D.tecnicos.filter(t=>t.cad.excluido===true):tecnicosDaRelacaoAtual(D)).length}</span></button>`).join('')}</div>
     ${semWhats ? `<div class="faixa neutra compacta faixa-whats-pendentes" role="region" aria-label="WhatsApp pendente">${icone("whatsapp")}<div><strong>${plural(semWhats, "técnico está", "técnicos estão")} sem WhatsApp cadastrado</strong><span>Com o número salvo, o botão Cobrar abre a conversa já com a mensagem pronta.</span></div><button type="button" class="btn pequeno" data-acao="ver-tecnicos-sem-whats">${icone("pessoas")}Ver ${semWhats===1?"técnico":"técnicos"} (${fmtNum(semWhats)})</button></div>` : ""}
     <div class="barra-filtros">
       <select data-mudar="regiao-tc" aria-label="Região"><option value="">Todas as regiões</option>${D.regioes.map((r) => `<option value="${esc(r)}"${s.regiao === r ? " selected" : ""}>${esc(r)}</option>`).join("")}</select>
@@ -246,6 +246,6 @@ async function exportarTecnicos() {
       { titulo: "WhatsApp", largura: 16 }, { titulo: "E-mail", largura: 26 }, { titulo: "Usadas pendentes", largura: 10, tipo: "numero" },
       { titulo: "Peças RMDF", largura: 12, tipo: "numero" }, { titulo: "Atrasadas", largura: 10, tipo: "numero" }, { titulo: "Dias da mais antiga", largura: 10, tipo: "numero" }, { titulo: "Peças novas", largura: 10, tipo: "numero" },
       { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Situação do estoque", largura: 16 }, { titulo: "Devolução média (dias)", largura: 10, tipo: "numero" }, { titulo: "Observação", largura: 30 }, { titulo: "Prazo usadas (dias)", largura: 18, tipo: "numero" }, { titulo: "Regra usadas", largura: 16 }, { titulo: "Prazo novas (dias)", largura: 18, tipo: "numero" }, { titulo: "Regra novas", largura: 16 }, { titulo: "Capital / interior", largura: 18 }],
-    linhas: D.tecnicos.filter(t=>(!!t.cad.excluido)===(UI.tc.situacao==='excluidos')&&(t.temDados||t.estoqueConhecido||t.cad.excluido)).map((t) => [t.nome, t.nomeOriginal, t.regiao, fmtTelefone(t.telefone), t.email, t.nUsadas, t.nRmdf, t.nAtrasadas, t.maxDias, t.estoqueConhecido ? t.novasQtd : "", t.meta ? t.meta : "", STATUS_NOVAS[t.statusNovas].rotulo, t.mediaDiasDev != null ? Math.round(t.mediaDiasDev * 10) / 10 : "", t.obs, t.prazo, prazoValido(t.cad.prazoUsadas) !== null ? "Personalizado" : "Geral", t.prazoNovas, prazoValido(t.cad.prazoNovas) !== null ? "Personalizado" : "Geral", LOCALIDADES[t.localidade] || LOCALIDADES[""]]),
+    linhas: (UI.tc.situacao==='excluidos'?D.tecnicos.filter(t=>t.cad.excluido===true):tecnicosDaRelacaoAtual(D)).map((t) => [t.nome, t.nomeOriginal, t.regiao, fmtTelefone(t.telefone), t.email, t.nUsadas, t.nRmdf, t.nAtrasadas, t.maxDias, t.estoqueConhecido ? t.novasQtd : "", t.meta ? t.meta : "", STATUS_NOVAS[t.statusNovas].rotulo, t.mediaDiasDev != null ? Math.round(t.mediaDiasDev * 10) / 10 : "", t.obs, t.prazo, prazoValido(t.cad.prazoUsadas) !== null ? "Personalizado" : "Geral", t.prazoNovas, prazoValido(t.cad.prazoNovas) !== null ? "Personalizado" : "Geral", LOCALIDADES[t.localidade] || LOCALIDADES[""]]),
   }]);
 }

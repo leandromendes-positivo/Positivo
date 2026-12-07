@@ -6,18 +6,18 @@ const TIPOS_PDF_TECNICO = [['novas','Peças novas'],['usadas','Peças usadas'],[
 function opcoesPdfTecnico(D = derivar(), situacao = situacaoTecnicosRelatorio()) {
   const mapa = new Map();
   const incluir = (tid, uf) => {
-    if (!tid || !Object.hasOwn(UFS, uf) || regiaoDesativada(uf) || !tecnicoNoRelatorio(tid,situacao)) return;
+    if (!tid || !Object.hasOwn(UFS, uf) || regiaoDesativada(uf) || !tecnicoNoRelatorio(tid,situacao,uf)) return;
     const chave = JSON.stringify([tid, uf]);
     if (!mapa.has(chave)) mapa.set(chave, { chave, tid, uf, excluido:tecnicoExcluido(tid), nome: nomeBonito(E.cadastro[tid]?.nome)||nomeTecnico(tid), apelido:E.cadastro[tid]?.apelido||'' });
   };
   for (const [tid, c] of Object.entries(E.cadastro)) incluir(tid, c.regiao);
-  for (const i of [...D.itens, ...E.novas, ...E.rmdf]) incluir(i.tid, i.regiao);
+  if(!cadastroCentralEmUso())for (const i of [...D.itens, ...E.novas, ...E.rmdf]) incluir(i.tid, i.regiao);
   return [...mapa.values()].sort((a,b)=>comparar(a.nome,b.nome)||comparar(a.uf,b.uf));
 }
 function dadosPdfTecnico(tid, uf, D = derivar()) {
   const tecnico = opcoesPdfTecnico(D,'todos').find(t=>t.tid===tid&&t.uf===uf);
   if (!tecnico) throw new Error('O técnico ou o Centro de Custo não está disponível na operação atual.');
-  const pertence = i=>i.tid===tid&&i.regiao===uf;
+  const pertence = i=>i.tid===tid&&i.regiao===uf&&(!cadastroCentralEmUso()||tecnicoNaRelacaoAtual(tid));
   const fontes = { novas: D.tecnicos.flatMap(t=>t.novasLinhas).filter(pertence), usadas: D.itens.filter(pertence), rmdf: D.rmdf.filter(pertence) };
   const grupos = TIPOS_PDF_TECNICO.map(([tipo,titulo])=>{
     const linhas = fontes[tipo].map(i=>{
@@ -31,8 +31,8 @@ function dadosPdfTecnico(tid, uf, D = derivar()) {
         prazo:i.prazo, atrasada:dias!==null&&dias>i.prazo,
         nf:i.nf||'', remessa:i.remessa||'', chamado:i.chamado||'', envio:i.tipoEnvio||'', conferencia:i.conferencia||'', problema:futura?'Data futura: confira a origem':!valida?'Data não informada':'' };
     }).sort((a,b)=>(b.dias!==null)-(a.dias!==null)||(b.dias||0)-(a.dias||0)||comparar(a.mat,b.mat));
-    const arquivo=E.indice.arquivos?.[`${tipo}:${uf}`];
-    return { tipo,titulo,linhas,quantidade:somar(linhas,i=>i.qtd),conhecido:!!arquivo?.em||linhas.length>0,atualizadoEm:arquivo?.em||'',arquivo:arquivo?.arquivo||'' };
+    const arquivo=E.indice.arquivos?.[`${tipo}:${uf}`],validado=!cadastroCentralEmUso()||E.indice.integridade!==1||Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,uf));
+    return { tipo,titulo,linhas,quantidade:somar(linhas,i=>i.qtd),conhecido:validado&&!!arquivo?.em||linhas.length>0,atualizadoEm:arquivo?.em||'',arquivo:arquivo?.arquivo||'' };
   });
   return { ...tecnico, hoje:D.hoje,emitido:agoraISO(),grupos,total:grupos.every(g=>g.conhecido)?somar(grupos,g=>g.quantidade):null,
     semData:somar(grupos,g=>g.linhas.filter(i=>i.dias===null).length),atrasadas:somar(grupos,g=>somar(g.linhas.filter(i=>i.atrasada),i=>i.qtd)) };
@@ -54,10 +54,12 @@ async function exportarPdfTecnico(tid, uf) {
   if (UIpdfTecnico.gerando) return;
   const permitida=()=>E.status==='pronto'&&!perfilTecnico()&&(Acesso.modo!=='firebase'||(!!Acesso.usuario?.uid&&Acesso.perfil?.ativo));
   if (!permitida()) throw new Error('Entre com uma conta autorizada para exportar o relatório.');
-  const sessao=`${Acesso.modo}|${Acesso.usuario?.uid||''}`,r=structuredClone(dadosPdfTecnico(tid,uf));
+  const sessao=`${Acesso.modo}|${Acesso.usuario?.uid||''}`,assinatura=assinaturaRelacaoAtual(),central=cadastroCentralEmUso(),r=structuredClone(dadosPdfTecnico(tid,uf));
   UIpdfTecnico.gerando=r.chave;renderizar(true);
   try {
+    if(central)await conferirRelacaoParaExportar(assinatura);
     const blob=await gerarPdfTecnico(r);
+    if(central)await conferirRelacaoParaExportar(assinatura);
     if (!permitida()||sessao!==`${Acesso.modo}|${Acesso.usuario?.uid||''}`) throw new Error('A sessão mudou. Entre novamente antes de exportar.');
     const nome=semAcentos(r.nome).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90)||'tecnico';
     await baixarArquivoRelatorio(blob,`positivo-tecnico-${nome}-${uf}-${r.hoje}.pdf`);

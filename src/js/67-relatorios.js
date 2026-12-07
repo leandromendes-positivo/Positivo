@@ -4,10 +4,14 @@ function filtrosIniciaisRelatorio() {
 }
 const UIrelatorios = { filtros: filtrosIniciaisRelatorio(), rascunho: null, pagina: 1, exportando: '' };
 const SITUACOES_TECNICOS_RELATORIO = { ativos:'Ativos', excluidos:'Excluídos da relação', todos:'Todos (ativos e excluídos)' };
-function situacaoTecnicosRelatorio(f = UIrelatorios.filtros) { return Object.hasOwn(SITUACOES_TECNICOS_RELATORIO,f.situacao) ? f.situacao : 'ativos'; }
-function tecnicoNoRelatorio(tid, situacao = situacaoTecnicosRelatorio()) { return situacao === 'todos' || tecnicoExcluido(tid) === (situacao === 'excluidos'); }
+function situacaoTecnicosRelatorio(f = UIrelatorios.filtros) { return cadastroCentralEmUso()?'ativos':Object.hasOwn(SITUACOES_TECNICOS_RELATORIO,f.situacao) ? f.situacao : 'ativos'; }
+function tecnicoNoRelatorio(tid, situacao = situacaoTecnicosRelatorio(),regiao='') {
+ if(cadastroCentralEmUso())return tecnicoNaRelacaoAtual(tid)&&(!regiao||E.cadastro[tid].regiao===regiao);
+ return situacao === 'todos' || tecnicoExcluido(tid) === (situacao === 'excluidos');
+}
 function alterarSituacaoRelatorios(valor) {
   if(!Object.hasOwn(SITUACOES_TECNICOS_RELATORIO,valor))return;
+  if(cadastroCentralEmUso())valor='ativos';
   for(const f of [UIrelatorios.filtros,UIrelatorios.rascunho].filter(Boolean)){
     f.situacao=valor;
     if(f.tid&&!tecnicoNoRelatorio(f.tid,valor))f.tid='';
@@ -15,6 +19,7 @@ function alterarSituacaoRelatorios(valor) {
   UIrelatorios.pagina=1;UIpdfTecnico.pagina=1;renderizar(true);
 }
 function renderSituacaoTecnicosRelatorio() {
+  if(cadastroCentralEmUso())return `<section class="rel-situacao" aria-label="Relação atual de técnicos"><div><strong>${plural(tecnicosDaRelacaoAtual().length,'técnico ativo cadastrado','técnicos ativos cadastrados')}</strong><p>PDFs, indicadores e exportações seguem exclusivamente a relação ativa de Técnicos. Registros antigos permanecem preservados no histórico, sem entrar nos relatórios atuais.</p></div></section>`;
   const situacao=situacaoTecnicosRelatorio(),pecas=[...E.usadas,...E.novas,...E.rmdf].filter(i=>tecnicoExcluido(i.tid)),pendentes=new Set(pecas.map(i=>i.tid)).size;
   return `<section class="rel-situacao" aria-label="Situação dos técnicos nos relatórios"><label class="campo"><span>Situação dos técnicos</span><select data-mudar="relatorios-situacao">${Object.entries(SITUACOES_TECNICOS_RELATORIO).map(([valor,nome])=>`<option value="${valor}" ${situacao===valor?'selected':''}>${nome}</option>`).join('')}</select></label><div><p>Este filtro vale para PDFs individuais, indicadores e exportações.</p>${situacao==='ativos'&&pendentes?`<p class="rel-pendencias-excluidos">${icone('info')}${plural(pendentes,'técnico excluído ainda possui','técnicos excluídos ainda possuem')} ${plural(somar(pecas,i=>i.qtd),'peça pendente','peças pendentes')}. Consulte em <strong>Excluídos da relação</strong>.</p>`:''}</div></section>`;
 }
@@ -61,8 +66,8 @@ function periodoRapidoRelatorio(periodo) {
 const CORES_RELATORIO = ['#138573', '#D54B5D', '#3B79D1', '#B77919', '#8862C4', '#438995', '#7C8491'];
 const NOTAS_RELATORIO = [
   'Estoque e atrasos em aberto representam a última planilha disponível, avaliados na data de emissão. O intervalo filtra somente as movimentações e a pontualidade das devoluções.',
-  'Todos os responsáveis são técnicos de campo, inclusive identificadores numéricos. Quantidades são peças, não número de linhas.',
-  'Usadas e RMDF que saem da planilha são tratadas como devolvidas. Novas só entram em devoluções ou uso após classificação; reclassificações para RMDF não são devoluções.',
+  'Na base centralizada, os relatórios seguem apenas a relação ativa de técnicos cadastrados. Quantidades são peças, não número de linhas.',
+  'Na importação rigorosa, uma saída observada exige conferência; somente devoluções comprovadas entram no histórico de devoluções. Reclassificações para RMDF não são devoluções.',
   'Atrasos respeitam o prazo individual. Devoluções preservam o prazo registrado na saída. Nas novas, a idade conta da primeira observação no inventário.',
   'O limite de novas é um teto: ficar abaixo dele é adequado. Tipos de envio excluídos nas configurações não contam para o limite, mas aparecem no saldo físico. Limite zero significa sem limite.',
   'As datas das saídas indicam quando a mudança foi observada na importação. Sem movimentação registrada, não é possível reconstruir eventos anteriores ao início do acompanhamento.'
@@ -70,7 +75,7 @@ const NOTAS_RELATORIO = [
 function calcularRelatorio(f = UIrelatorios.filtros, H = relatorioHistorico, D = derivar()) {
   const intervalo = periodoDesempenho('intervalo', D.hoje, f);
   const situacao=situacaoTecnicosRelatorio(f);
-  const permitido = i => tecnicoNoRelatorio(i.tid,situacao) && (!f.tid || i.tid === f.tid) && (!f.regiao || i.regiao === f.regiao)
+  const permitido = i => tecnicoNoRelatorio(i.tid,situacao,i.regiao) && (!f.tid || i.tid === f.tid) && (!f.regiao || i.regiao === f.regiao)
     && (!f.tipo || i.tipo === f.tipo);
   const completar = i => ({ ...i, nome: nomeTecnico(i.tid), desc: E.catalogo[i.mat] || 'Sem descrição', localidade: LOCALIDADES[E.cadastro[i.tid]?.localidade || ''] || 'Não informada' });
   const estoque = linhasConsulta(D).filter(i => i.origem === 'atual' && permitido(i)).map(completar);
@@ -223,9 +228,9 @@ function renderRelatorios() {
   if (relatorioHistorico.chave !== chaveHistoricoRelatorio()) UI.posRender = carregarHistoricoRelatorio;
   for(const filtro of [UIrelatorios.filtros,UIrelatorios.rascunho].filter(Boolean))if(filtro.tid&&!tecnicoNoRelatorio(filtro.tid,situacaoTecnicosRelatorio(filtro)))filtro.tid='';
   const pronto = relatorioPronto(), f = UIrelatorios.rascunho || UIrelatorios.filtros, D = derivar();
-  const tids = [...new Set([...D.tecnicos, ...relatorioHistorico.devolucoes, ...relatorioHistorico.movimentos].filter(i=>!regiaoDesativada(i.regiao)&&tecnicoNoRelatorio(i.tid)).map(i => i.tid))];
+  const tids = cadastroCentralEmUso()?tecnicosDaRelacaoAtual(D).map(t=>t.tid):[...new Set([...D.tecnicos, ...relatorioHistorico.devolucoes, ...relatorioHistorico.movimentos].filter(i=>!regiaoDesativada(i.regiao)&&tecnicoNoRelatorio(i.tid)).map(i => i.tid))];
   const tecnicos = tids.map(tid => ({ tid, nome: nomeTecnico(tid) })).sort((a, b) => comparar(a.nome, b.nome));
-  const regioes = regioesOperacionais([...D.regioes, ...relatorioHistorico.devolucoes.map(i => i.regiao), ...relatorioHistorico.movimentos.map(i => i.regiao)]);
+  const regioes = cadastroCentralEmUso()?regioesOperacionais(tecnicosDaRelacaoAtual(D).map(t=>t.regiao)):regioesOperacionais([...D.regioes, ...relatorioHistorico.devolucoes.map(i => i.regiao), ...relatorioHistorico.movimentos.map(i => i.regiao)]);
   const select = (campo, titulo, opcoes) => `<label class="campo"><span>${titulo}</span><select name="${campo}">${opcoes.map(([v, t]) => `<option value="${esc(v)}" ${f[campo] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   const formatos = [
     ['simples', 'Exportação simples', 'Excel · dados completos, sem gráficos', 'tabela'],

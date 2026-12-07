@@ -77,3 +77,25 @@ function planejamentoSincronizacaoFerias(pessoas,ferias){
  }
  return alteracoes;
 }
+
+// Fonte comum para a relação atual: nunca ressuscitar nomes de históricos/planilhas.
+function cadastroCentralEmUso(cadastro=E.cadastro){
+ return Object.values(cadastro||{}).some(c=>c&&Object.hasOwn(c,'pessoaSincronizada'));
+}
+function tecnicoNaRelacaoAtual(tid,cadastro=E.cadastro){
+ const c=cadastro?.[tid];
+ if(!c||c.excluido===true||!['PR','SC','RS'].includes(c.regiao))return false;
+ if(!cadastroCentralEmUso(cadastro))return c.pessoaSincronizada!==false;
+ return c.pessoaSincronizada===true&&c.pessoaAtiva===true&&!!c.pessoaId&&matCadastro(c.matricula)===matCadastro(c.pessoaId);
+}
+function tecnicosDaRelacaoAtual(D=derivar()){
+ return D.tecnicos.filter(t=>tecnicoNaRelacaoAtual(t.tid));
+}
+function assinaturaRelacaoAtual(cadastro=E.cadastro){
+ return JSON.stringify(Object.entries(cadastro||{}).filter(([tid])=>tecnicoNaRelacaoAtual(tid,cadastro)).map(([tid,c])=>[tid,c.nome,c.regiao,c.matriculaAtual||c.matricula||'']).sort((a,b)=>a[0].localeCompare(b[0])));
+}
+async function conferirRelacaoParaExportar(assinatura){
+ if(Acesso.modo!=='firebase')return;
+ const doc=await Armazem.ler('cadastro/tecnicos',{servidor:true});
+ if(!doc||assinaturaRelacaoAtual(doc.t||{})!==assinatura)throw new Error('A relação de técnicos foi atualizada. Reabra os relatórios antes de exportar.');
+}

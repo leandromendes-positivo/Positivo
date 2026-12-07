@@ -54,18 +54,18 @@ function barraPrioridade(D) {
 function cabecalhoSecao(pagina, D) {
   if (pagina === "painel" || (pagina === "tecnicos" && UI.tid)) return "";
   const a = indicadoresOperacionais(D), k = D.kpi;
-  const tecs = D.tecnicos.filter((t) => t.temDados);
+  const tecs = tecnicosDaRelacaoAtual(D),semWhats=pagina==='tecnicos'?tecnicosSemWhatsApp(D).length:0;
   const textos = {
     cobrancas: ["Acompanhamento de devoluções", "Registre cada contato e acompanhe as datas combinadas.", [["Na fila", fmtNum(k.cobrarTecnicos), "técnicos"], ["Sem contato hoje", fmtNum(a.semContatoHoje), "na fila atual"], ["Previsões vencidas", fmtNum(k.prevVencida), "peças"]]],
     novas: ["Acompanhamento de peças novas", "Consulte peças sob responsabilidade dos técnicos, prazos e saídas registradas.", [["Peças novas", fmtNum(k.novas), "no relatório atual"]]],
     usadas: ["Rastreabilidade das peças", "Consulte chamados, idade, previsões e histórico de devoluções.", [["Em aberto",fmtNum(k.usadas),"peças usadas"],["Acima do prazo",fmtNum(somar(D.itens.filter(i=>i.atrasada),i=>i.qtd)),"respeita prazos individuais"],["Idade média",k.usadas?fmtNum1(somar(D.itens,i=>i.dias*i.qtd)/k.usadas):"—","dias por peça"]]],
     rmdf: ["Peças com defeito · RMDF", "Peças recebidas como novas e identificadas com defeito no atendimento.", [["Com o técnico",fmtNum(k.rmdf),"peças RMDF"],["Acima do prazo",fmtNum(somar(D.rmdf.filter(i=>i.atrasada),i=>i.qtd)),"peças"],["Prazo de devolução",fmtNum(D.cfg.prazo),"dias · respeita o prazo individual"]]],
     estoque: ["Controle do limite de estoque", "Estoque menor é bem-vindo. A atenção está em quem ultrapassou o limite máximo.", [["Dentro do limite", a.estoque.temRelatorio ? fmtNum(a.estoque.dentro.length) : "—", "técnicos"], ["Peças em excesso", a.estoque.temRelatorio ? fmtNum(a.excesso) : "—", "para recolher ou redistribuir"]]],
-    tecnicos: ["Equipe em campo", "Cadastro, contatos e desempenho de cada técnico em um só lugar.", [["Em operação", fmtNum(tecs.length), "técnicos com dados"], ["Com pendências", fmtNum(tecs.filter((t) => t.nCobrar).length), "técnicos a cobrar"], ["Sem WhatsApp", fmtNum(tecs.filter((t) => !t.telefone).length), "cadastros a completar"]]],
+    tecnicos: ["Equipe em campo", "Cadastro, contatos e desempenho de cada técnico em um só lugar.", [["Em operação", fmtNum(tecs.length), "técnicos ativos"], ["Com pendências", fmtNum(tecs.filter((t) => t.nCobrar).length), "técnicos a cobrar"], ["Sem WhatsApp", fmtNum(semWhats), semWhats?"Ver técnicos e cadastrar":"Todos os contatos completos"]]],
     importar: ["Atualização da operação", "Envie os relatórios de novas, usadas e RMDF. O sistema identifica as mudanças.", [["Arquivos do dia", fmtNum(D.frescor.filter((f) => f.em && f.dias === 0).length), `de ${D.frescor.length} acompanhados`], ["Importações", fmtNum(E.importacoes.filter((i) => !i.desfeito).length), "no histórico"]]],
     config: ["Parâmetros da operação", "Defina prazos, limites e mensagens utilizados no acompanhamento.", [["Prazo de devolução", fmtNum(D.cfg.prazo), "dias"], ["Limite de novas", D.cfg.meta ? fmtNum(D.cfg.meta) : "Sem limite", "máximo por técnico"]]],
   };
   const [titulo, texto, dados] = textos[pagina] || [];
   if (!titulo) return "";
-  return `<section class="secao-resumo"><div class="secao-apresentacao"><span class="secao-marcador">${icone(PAGINAS[pagina].icone)}</span><div><h2>${titulo}</h2><p>${texto}</p></div>${imagemCabecalho()}</div><dl>${dados.map(([nome, n, unidade]) => `<div><dt>${nome}</dt><dd>${n}</dd><small>${unidade}</small></div>`).join("")}</dl></section>`;
+  return `<section class="secao-resumo"><div class="secao-apresentacao"><span class="secao-marcador">${icone(PAGINAS[pagina].icone)}</span><div><h2>${titulo}</h2><p>${texto}</p></div>${imagemCabecalho()}</div><dl>${dados.map(([nome, n, unidade]) => `<div><dt>${nome}</dt><dd>${n}</dd>${pagina==="tecnicos"&&nome==="Sem WhatsApp"&&semWhats?`<button type="button" class="btn pequeno resumo-whats-atalho" data-acao="ver-tecnicos-sem-whats" data-origem="resumo">Ver ${semWhats===1?"técnico":"técnicos"} ${icone("direita")}</button>`:`<small>${unidade}</small>`}</div>`).join("")}</dl></section>`;
 }

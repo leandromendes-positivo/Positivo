@@ -94,7 +94,7 @@ function calcularDesempenho({ tipo = 'usadas', periodo = 'semana', referencia = 
   const intervalo = periodoDesempenho(periodo, referencia, { inicio: de, fim: ate }), { inicio, fim } = intervalo;
   const devolvidas = historico?.devolucoes || E.devolucoes, movimentos = historico?.movimentos || E.movimentos;
   const mapa = new Map();
-  const permitido = (i) => (!regiao || i.regiao === regiao);
+  const permitido = (i) => (!regiao || i.regiao === regiao) && (typeof cadastroCentralEmUso!=='function'||!cadastroCentralEmUso()||(tecnicoNaRelacaoAtual(i.tid)&&E.cadastro[i.tid].regiao===i.regiao));
   const tecnico = (i) => {
     if (!mapa.has(i.tid)) mapa.set(i.tid, { tid: i.tid, nome: nomeTecnico(i.tid), regiao: i.regiao, atrasadas: 0, abertas: 0, encerradas: 0, maiorAtraso: 0, noPrazo: 0, devolvidas: 0, uso: 0, materiais: new Map(), evidencias: { atraso: [], pontualidade: [], uso: [] } });
     return mapa.get(i.tid);

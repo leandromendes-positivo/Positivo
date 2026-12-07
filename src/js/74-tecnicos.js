@@ -83,7 +83,7 @@ function modalTecnicosSemWhatsApp(tid=''){
     m.el.querySelector('[data-whats-contagem]').textContent=restantes?plural(restantes,'técnico sem número válido','técnicos sem número válido')+'.':'Todos os números deste recorte foram cadastrados.';
     m.el.querySelector('[data-whats-vazio]').hidden=restantes>0;
     toast('WhatsApp cadastrado com sucesso.');
-   }catch(e){if(m.el.isConnected)erro.textContent=erroAmigavel(e).message;}
+   }catch(e){if(m.el.isConnected)erro.textContent=e.code?erroAmigavel(e).message:e.message;}
    finally{if(b.isConnected)b.disabled=false;}
   });
  }

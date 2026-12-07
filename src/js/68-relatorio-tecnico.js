@@ -22,14 +22,14 @@ function dadosPdfTecnico(tid, uf, D = derivar()) {
   const grupos = TIPOS_PDF_TECNICO.map(([tipo,titulo])=>{
     const linhas = fontes[tipo].map(i=>{
       if (!Number.isSafeInteger(i.qtd) || i.qtd <= 0) throw new Error('Há uma quantidade inválida no estoque. Confira o relatório antes de exportar.');
-      const base = String(tipo==='novas' ? i.contagemDesde || inicioContagemNova(i.desde,D.hoje) : i.dataFT || i.desde || '').slice(0,10);
+      const base = String(tipo==='novas' ? i.contagemDesde || inicioContagemNova(i.desde,D.hoje) : (tipo==='rmdf'&&i.ref?i.desde:i.dataFT||i.desde) || '').slice(0,10);
       const valida = /^\d{4}-\d{2}-\d{2}$/.test(base)&&somaDias(base,0)===base;
       const futura = valida&&base>D.hoje;
       const dias = valida&&!futura ? tipo==='novas' ? diasComPecaNova(base,D.hoje) : Math.max(0,diffDias(base,D.hoje)) : null;
-      const referencia = tipo==='novas' ? 'Relatório inicial' : i.dataFT ? 'Fechamento (Data FT)' : 'Primeiro relatório';
+      const referencia = tipo==='novas' ? 'Relatório inicial' : i.dataFT&&!(tipo==='rmdf'&&i.ref) ? 'Fechamento (Data FT)' : 'Primeiro relatório';
       return { tipo, mat:String(i.mat), descricao:i.desc||E.catalogo[i.mat]||'Sem descrição', qtd:i.qtd, dias, base:valida?base:'', referencia,
         prazo:i.prazo, atrasada:dias!==null&&dias>i.prazo,
-        nf:i.nf||'', remessa:i.remessa||'', chamado:i.chamado||'', envio:i.tipoEnvio||'', conferencia:i.conferencia||'', problema:futura?'Data futura: confira a origem':!valida?'Data não informada':'' };
+        nf:i.nf||'', remessa:i.remessa||'', chamado:i.chamado||'', envio:i.tipoEnvio||'', conferencia:i.conferencia||'', problema:[futura?'Data futura: confira a origem':!valida?'Data não informada':'',...(i.alertasOrigem||[])].filter(Boolean).join(' · ') };
     }).sort((a,b)=>(b.dias!==null)-(a.dias!==null)||(b.dias||0)-(a.dias||0)||comparar(a.mat,b.mat));
     const arquivo=E.indice.arquivos?.[`${tipo}:${uf}`],validado=!E.indice.gruposBloqueados?.[`${tipo}:${uf}`]&&(!cadastroCentralEmUso()||E.indice.integridade!==1||(!!arquivo?.hashRigoroso&&Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,uf))));
     return { tipo,titulo,linhas,quantidade:somar(linhas,i=>i.qtd),conhecido:validado&&!!arquivo?.em||linhas.length>0,atualizadoEm:arquivo?.em||'',arquivo:arquivo?.arquivo||'' };

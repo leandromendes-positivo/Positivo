@@ -96,7 +96,7 @@ async function exportarEstoque() {
   const tecs = D.tecnicos.filter((t) => t.novasLinhas.length || (t.estoqueConhecido || t.temDados));
   const resumo = tecs.map((t) => [t.nome, t.regiao, t.estoqueConhecido ? t.novasTodas : "", t.estoqueConhecido ? t.novasQtd : "", t.estoqueConhecido ? t.novasItens : "", ...tipos.map((tp) => t.porTipo[tp] || 0), t.meta ? t.meta : "", t.estoqueConhecido && t.meta ? t.excessoNovas : "", STATUS_NOVAS[t.statusNovas].rotulo]);
   const linhas = [];
-  for (const t of tecs) for (const n of t.novasLinhas) linhas.push([t.nome, t.regiao, n.mat, n.desc, n.tipoEnvio, n.qtd, n.linhas, n.contagemDesde, n.dias]);
+  for (const t of tecs) for (const n of t.novasLinhas) linhas.push([t.nome, t.regiao, n.mat, n.desc, n.tipoEnvio, n.qtd, n.linhas, n.contagemDesde, n.dias,String(n.chamado||''),String(n.nf||''),String(n.remessa||''),(n.alertasOrigem||[]).join(' · ')]);
   await exportarExcel(`estoque-novas-${D.hoje}.xlsx`, [
     {
       nome: "Por técnico",
@@ -106,7 +106,7 @@ async function exportarEstoque() {
     },
     {
       nome: "Materiais",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 42 }, { titulo: "Tipo", largura: 12 }, { titulo: "Qtd", largura: 7, tipo: "numero" }, { titulo: "Linhas no relatório", largura: 9, tipo: "numero" }, { titulo: "Contagem desde o relatório de", largura: 18, tipo: "data" }, { titulo: "Dias com o técnico", largura: 18, tipo: "numero" }],
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Material", largura: 11 }, { titulo: "Descrição", largura: 42 }, { titulo: "Tipo", largura: 12 }, { titulo: "Qtd", largura: 7, tipo: "numero" }, { titulo: "Linhas no relatório", largura: 9, tipo: "numero" }, { titulo: "Contagem desde o relatório de", largura: 18, tipo: "data" }, { titulo: "Dias com o técnico", largura: 18, tipo: "numero" },{titulo:"Chamado",largura:22},{titulo:"Nota fiscal",largura:22},{titulo:"Remessa",largura:22},{titulo:"Alertas de referência",largura:42}],
       linhas,
     },
   ]);

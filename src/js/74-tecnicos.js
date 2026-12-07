@@ -47,7 +47,7 @@ async function salvarWhatsAppPendente(tid,valor,esperado){
    const pessoaSnap=pessoaRef?await tx.get(pessoaRef):null,p=pessoaSnap?.data()||null;
    conferir(c,p,snap.data()?.t||{});
    // Só o telefone muda. Não alterar índice, peças, autorização ou configurações de cobrança.
-   tx.set(ref,{t:{[tid]:{telefone:numero}}},{merge:true});
+   tx.set(ref,{...snap.data(),t:{...snap.data().t,[tid]:{...c,telefone:numero}}});
    if(pessoaRef)tx.update(pessoaRef,{telefone:numero,versao:(p.versao||0)+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()});
   });
   try{

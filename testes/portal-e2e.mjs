@@ -303,8 +303,8 @@ try{
   const r=await __importarRigoroso([a]),c=(await Armazem.ler('dados/indice',{servidor:true})).conciliacoes['novas:RS'];
   const docs=await Armazem.consultar('conferencias_importacao',{servidor:true});
   const pendencias=docs.flatMap(d=>d.itens).filter(i=>i.lote===r.lote&&i.motivo==='referencia_incompleta');
-  irPara('importar');return [c.qtdOrigem,c.qtdAceita,c.qtdForaCadastro,c.qtdPendente,c.qtdCadastrados,pendencias.length,pendencias[0].detalheMotivo, E.novas.some(i=>i.mat==='PP-PENDENTE-TESTE')];
- });assert.deepEqual(resultadoConciliacao,[16,5,8,3,8,1,'PP sem número de chamado válido',false]);
+  irPara('importar');return [c.qtdOrigem,c.qtdAceita,c.qtdForaCadastro,c.qtdComAlerta,c.qtdCadastrados,pendencias.length,pendencias[0].detalheMotivo, E.novas.some(i=>i.mat==='PP-PENDENTE-TESTE'),dadosPdfTecnico('SEM_CORRESPONDENCIA','RS').grupos.find(g=>g.tipo==='novas').quantidade];
+ });assert.deepEqual(resultadoConciliacao,[16,8,8,3,8,1,'PP sem chamado informado na origem',true,8]);
  await admin.locator('.conciliacao-importacao').waitFor();
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

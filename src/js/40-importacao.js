@@ -168,7 +168,7 @@ async function recuperarImportacaoPendente(aoProgresso){
  if(!doc){guardarReciboPendente(null);return null;}
  guardarReciboPendente(null);
  const avisos=[...(doc.avisos||[]),'O lote anterior já estava confirmado no servidor. Não foi gravado novamente.'];
- try{await carregarTudo();}catch(e){avisos.push('Recarregue a tela para consultar os saldos já gravados.');}
+ try{await carregarTudo();if(typeof E!=='undefined'&&E.status!=='pronto')throw new Error('Atualização da tela incompleta');}catch(e){avisos.push('Recarregue a tela para consultar os saldos já gravados.');}
  return {lote:r.lote,resultados:doc.arquivos||[],avisos,devolvidas:doc.devolvidas||0,conferencias:doc.conferencias||0,recuperado:true};
 }
 function tamanhoImportacao(v){return new TextEncoder().encode(JSON.stringify(codificarFS(v))).length;}
@@ -218,7 +218,6 @@ async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, 
       if(indice.integridade===1)tx.set(ref,codificarFS(mesclarIndiceRigoroso(decodificarFS(atual.data()||{}),indice)));
       else tx.set(ref,codificarFS(indice),{merge:true});
     });
-    if(recibo)guardarReciboPendente(null);
     }catch(e){
       if(!recibo)throw e;
       // Uma rejeição do cliente não prova que a transação falhou no servidor.
@@ -227,8 +226,7 @@ async function confirmarImportacaoNoBanco({ indice, registro, lote, devolvidas, 
       try{confirmado=await consultarReciboImportacao(recibo);}catch{
         throw Object.assign(new Error('O resultado da gravação ainda não pôde ser confirmado. Use Tentar de novo para consultar o recibo antes de iniciar outro lote.'),{code:'importacao_indeterminada',amigavel:true});
       }
-      guardarReciboPendente(null);
-      if(!confirmado)throw e;
+      if(!confirmado){guardarReciboPendente(null);throw e;}
     }
   } else {
     const gravados=[];
@@ -419,7 +417,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   E.existe.indice = true;if(rigorosa){E.existe.cadastro=true;E.existe.catalogo=true;E.revisaoCadastro=revisaoCadastro;}
 
   // a partir daqui a nova foto é a oficial: atualiza a memória
-  if ((E.indice.versao || 0) > versao) { try{await carregarFotos(E.indice);await carregarHistoricos();mudou();}catch{avisos.push('Importação confirmada. Recarregue a tela para consultar a versão mais recente.');}return { lote, resultados, avisos, devolvidas: registro.devolvidas,conferencias:conferencias.length }; }
+  if ((E.indice.versao || 0) > versao) { try{await carregarFotos(E.indice);await carregarHistoricos();mudou();}catch{avisos.push('Importação confirmada. Recarregue a tela para consultar a versão mais recente.');}if(rigorosa&&Acesso.modo==='firebase')guardarReciboPendente(null);return { lote, resultados, avisos, devolvidas: registro.devolvidas,conferencias:conferencias.length }; }
   E.indice = {
     ...E.indice, versao, atualizadoEm: agoraS,...controleRigoroso,
     arquivos: { ...(E.indice.arquivos || {}), ...entradasIndice },
@@ -444,6 +442,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   try{await gravarHistoricoDoDia();}catch(e){console.warn('historico',e);avisos.push('O lote foi confirmado. O resumo diário não pôde ser atualizado nesta tentativa.');}
   try { await Armazem.gravar("resumo/atual", montarResumo()); } catch (e) { console.warn("resumo", e);avisos.push('O lote foi confirmado. Os indicadores serão recalculados na próxima atualização.'); }
   mudou();
+  if(rigorosa&&Acesso.modo==='firebase')guardarReciboPendente(null);
   return { lote, resultados, avisos, devolvidas: registro.devolvidas,conferencias:conferencias.length };
 }
 

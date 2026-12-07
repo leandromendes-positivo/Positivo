@@ -71,7 +71,7 @@ async function executarImportacao() {
     },{dataRelatorio:s.dataRelatorio||'',confirmarIntegridade:({resultados,conferencias,dataRelatorio,avisos})=>confirmar({titulo:'Validar foto integral dos relatórios',texto:'Data real: '+fmtData(dataRelatorio)+'. '+resultados.map(r=>r.regiao+' / '+r.tipo+': '+fmtNum(r.qtd)+' peças aceitas, '+fmtNum(r.ignoradas||0)+' linhas ignoradas'+(r.bloqueado?' (grupo suspenso)':'')).join(' · ')+'. '+conferencias+' saídas/divergências para conferência; nenhuma devolução automática. '+avisos.slice(0,5).join(' · ')+' Confirme somente se a exportação for integral e atual.',ok:'Confirmar foto integral'}),confirmarReentrada:linhas=>confirmar({titulo:'Referências que reapareceram',texto:'Estas referências já saíram ou tiveram quantidade reduzida: '+linhas.slice(0,12).map(i=>i.tecnico+' / '+i.mat+' / '+[i.chamado,i.nf,i.remessa].filter(Boolean).join(' / ')+' / '+i.qtd+' un.').join(' · ')+'. Confira a entrada real no sistema de origem. Não confirme uma planilha antiga.',ok:'Confirmar nova entrada comprovada',perigo:true}),confirmarAnterior:arquivos=>confirmar({titulo:'Confirme a data dos relatórios',texto:'Estes arquivos coincidem com a foto anterior, diferente da atual: '+arquivos.map(a=>a.nome).join(', ')+'. Um arquivo antigo pode reabrir peças já devolvidas. Confirme somente se os arquivos foram exportados novamente e representam o saldo atual.',ok:'Confirmar relatório atual'})});
     s.resultado = r;
     if(!r.recuperado)s.fila = s.fila.filter((i) => !i.lido);
-    else s.erro=null;
+    else {const recebidos=new Map((r.resultados||[]).map(x=>[x.tipo+':'+x.regiao,x.hash]));s.fila=s.fila.filter(i=>!i.lido?.hash||recebidos.get(i.lido.tipo+':'+i.lido.regiao)!==i.lido.hash);s.erro=null;}
     const D = derivar();
     if(r.recuperado)toast('Importação anterior confirmada. Confira a fila antes de iniciar outro lote.','info');
     else toast(`Importação concluída: ${plural(prontos.length, "planilha", "planilhas")}. ${D.kpi.cobrarTecnicos ? `${plural(D.kpi.cobrarTecnicos, "técnico", "técnicos")} para cobrar.` : "Ninguém para cobrar."}`);
@@ -84,8 +84,8 @@ async function executarImportacao() {
 }
 
 function mensagemErroImportacao(e,etapa=''){
- if(e?.amigavel)return e.message;
  const codigo=e?.original?.code||e?.code||'';
+ if(e?.amigavel&&!['unavailable','resource_exhausted','invalid_argument','sem_permissao'].includes(codigo))return e.message;
  if(!codigo)return e?.message||'Falha inesperada ao validar a importação.';
  if(['permission-denied','unauthenticated','sem_permissao'].includes(codigo))return 'O Firebase recusou a operação na etapa: '+etapa+'. Verifique a sessão e as permissões. Nenhum lote não confirmado foi considerado concluído.';
  if(['unavailable','deadline-exceeded','resource_exhausted'].includes(codigo))return 'Falha de comunicação com o banco na etapa: '+etapa+'. Tente novamente; o sistema verifica o recibo antes de repetir uma gravação.';

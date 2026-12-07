@@ -1,0 +1,23 @@
+name: Auditoria de cadastros (somente leitura)
+on:
+  push:
+    branches: [main]
+    paths: ['seguranca/auditar-pessoas.mjs', '.github/workflows/auditar-pessoas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auditar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci --omit=dev --no-audit --no-fund
+        working-directory: seguranca
+      - name: Conferir estrutura sem expor dados pessoais
+        working-directory: seguranca
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node auditar-pessoas.mjs

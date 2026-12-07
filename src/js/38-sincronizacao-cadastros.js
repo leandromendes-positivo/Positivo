@@ -80,7 +80,7 @@ function planejamentoSincronizacaoFerias(pessoas,ferias){
 
 // Fonte comum para a relação atual: nunca ressuscitar nomes de históricos/planilhas.
 function cadastroCentralEmUso(cadastro=E.cadastro){
- return Object.values(cadastro||{}).some(c=>c&&Object.hasOwn(c,'pessoaSincronizada'));
+ return (typeof E!=='undefined'&&E.integridadeObrigatoria===true)||Object.values(cadastro||{}).some(c=>c&&Object.hasOwn(c,'pessoaSincronizada'));
 }
 function tecnicoNaRelacaoAtual(tid,cadastro=E.cadastro){
  const c=cadastro?.[tid];

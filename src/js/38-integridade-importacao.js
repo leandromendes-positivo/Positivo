@@ -22,7 +22,8 @@ function pessoasAutorizadasImportacao(pessoas,ferias){
  return [...mapa.values()].filter(p=>p.ativo===true&&p.area==='tecnico'&&['PR','SC','RS'].includes(p.regiao)&&/^[A-Z0-9_-]{1,40}$/.test(p.matricula)&&nomeValidoImportacao(p.nome));
 }
 function autorizacoesImportacao(pessoas,ferias,cadastro){
- const aprovados=pessoasAutorizadasImportacao(pessoas,ferias),porNome=new Map(),porId=new Map(),avisos=[];
+ const central=typeof cadastroCentralEmUso==='function'&&cadastroCentralEmUso(cadastro);
+ const aprovados=pessoasAutorizadasImportacao(pessoas,central?[]:ferias),porNome=new Map(),porId=new Map(),avisos=[];
  for(const p of aprovados){
   const nome=nomeImportacao(p.nome),k=p.regiao+'|'+nome;
   if(!porNome.has(k))porNome.set(k,[]);porNome.get(k).push(p);
@@ -132,6 +133,7 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
  return {linhas:novas,devolvidas:[],movimentos:[],conferencias,reentradas,resumo:{entradas,mantidos:novas.length-entradas,alterados:novas.filter(i=>porRef.has(i.ref)&&porRef.get(i.ref).qtd!==i.qtd).length,saidas:conferencias.filter(i=>i.motivo==='saida').length,saidasQtd:0,saidasDevolvidasQtd:0,saidasConferenciaQtd:somar(conferencias.filter(i=>i.motivo==='saida'),i=>i.qtd),qtd:somar(novas,i=>i.qtd),itens:novas.length,ignoradas:lido.ignoradosRigorosos.length,qtdIgnorada:somar(lido.ignoradosRigorosos,i=>i.qtd)}};
 }
 function pecaCobravelRigorosa(i){
+ if(typeof cadastroCentralEmUso==='function'&&cadastroCentralEmUso()&&!tecnicoNaRelacaoAtual(i.tid))return false;
  if(E.indice?.integridade!==1)return !E.integridadeObrigatoria;
  if((E.revisaoCadastro||0)!==(E.indice.revisaoCadastro||0)||E.cadastro?.[i.tid]?.excluido)return false;
  if(!filtroPecaRigorosa(i,i.tipo||'usadas')||i.bloqueioCobranca)return false;
@@ -155,7 +157,8 @@ function validarCobrancaAtualRigorosa(tid,itens,versao){
 async function verificarCobrancaNoServidor(tid,itens,versao){
  validarCobrancaAtualRigorosa(tid,itens,versao);
  if(Acesso.modo!=='firebase'||(E.indice?.integridade!==1&&!E.integridadeObrigatoria))return true;
- const [indice,rev]=await Promise.all([Armazem.ler('dados/indice',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);
+ const [indice,rev,cad]=await Promise.all([Armazem.ler('dados/indice',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true}),Armazem.ler('cadastro/tecnicos',{servidor:true})]);
+ if(typeof cadastroCentralEmUso==='function'&&cadastroCentralEmUso(cad?.t||{})&&!tecnicoNaRelacaoAtual(tid,cad?.t||{}))throw new Error('O técnico não integra mais a relação ativa. Nenhuma cobrança foi gerada.');
  if((indice?.versao||0)!==versao||(indice?.integridade===1&&(rev?.revisao||0)!==(indice.revisaoCadastro||0)))throw new Error('O estoque ou a relação de técnicos mudou no servidor. Gere uma nova cobrança.');
  // Também recusa itens que saíram ou deixaram de estar autorizados no índice oficial.
  for(const i of itens)if(indice?.integridade===1&&!filtroPecaRigorosa(i,i.tipo||'usadas',indice))throw new Error('Uma peça não está mais autorizada para cobrança.');

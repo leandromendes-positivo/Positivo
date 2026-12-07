@@ -182,6 +182,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           SINCRONIZAR_CADASTROS_AUTORIZACAO: cadastros-equipe-2026-12-06
+          ALVO_CADASTRO_SHA256: dbded6d29a47c3b8381c9e5f76bd406b7d851e548692eb3ae17187838db9ba45
         run: node sincronizar-cadastros.mjs
       - name: Conferir dados de TO para a exclusão autorizada
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Retirar TO da operacao')

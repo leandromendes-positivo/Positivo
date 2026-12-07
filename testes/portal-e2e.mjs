@@ -278,7 +278,7 @@ try{
   Object.assign(UI.tc,{busca:'FILTRO SEM RESULTADO',regiao:'SC'});irPara('tecnicos');
  });
  const qtdWhats=await admin.evaluate(()=>tecnicosSemWhatsApp().length);
- await admin.locator('[data-acao="ver-tecnicos-sem-whats"]').click();
+ await admin.locator('.secao-resumo [data-acao="ver-tecnicos-sem-whats"]').click();
  const janelaWhats=admin.locator('.whatsapp-pendencias-modal');
  assert.equal(await janelaWhats.locator('[data-whats-tid]').count(),qtdWhats);
  const pendencia=janelaWhats.locator('[data-whats-tid="WHATS_TESTE"]');

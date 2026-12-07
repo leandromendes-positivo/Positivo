@@ -25,7 +25,7 @@ export async function recalcularResumo(db, dia, {duranteManutencao=false,incluir
     },
   };
   contexto=vm.createContext({ window:{__CP_AGORA:`${dia}T09:00:00`}, Armazem:armazem, Acesso:{modo:'servidor'}, console, setTimeout, clearTimeout });
-  const arquivos=['00-util.js','19-escopo-operacao.js','26-identidade.js','27-portal.js','30-modelo.js','33-confirmacoes.js','38-integridade-importacao.js'];
+  const arquivos=['00-util.js','19-escopo-operacao.js','26-identidade.js','27-portal.js','30-modelo.js','33-confirmacoes.js','38-integridade-importacao.js','38-sincronizacao-cadastros.js'];
   const codigo=(await Promise.all(arquivos.map(n=>readFile(new URL(`../src/js/${n}`,import.meta.url),'utf8')))).join('\n');
   vm.runInContext(codigo,contexto);
   const consulta=incluirHistorico?'{resumo:montarResumo(),historico:montarHistoricoDoDia()}':'montarResumo()';

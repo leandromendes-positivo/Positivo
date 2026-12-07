@@ -84,6 +84,36 @@ try{
  }
  await botao.click();await p.locator('.modal-fundo').last().locator('[data-fechar]').first().click();assert.notEqual(await p.evaluate(()=>E.cadastro.ANA.excluido),true,'cancelar continua preservando o cadastro');
  await p.locator('.modal-fundo').last().locator('[data-fechar]').first().click();
+ // Base centralizada: cadastro atual é a única fonte para PDFs, filtros e consolidados.
+ await p.evaluate(()=>{
+  for(const id of ['ANA','BRUNO','ZERO'])Object.assign(E.cadastro[id],{matricula:id,pessoaId:id,pessoaSincronizada:true,pessoaAtiva:true});
+  E.cadastro.NOVO={nome:'Novo Técnico',regiao:'RS',matricula:'NOVO',pessoaId:'NOVO',pessoaSincronizada:true,pessoaAtiva:true};
+  Object.assign(E.cadastro.SAIDA,{matricula:'SAIDA',pessoaId:'SAIDA',pessoaSincronizada:false,pessoaAtiva:false});
+  E.cadastro.LEGADO={nome:'Cadastro antigo sem vínculo',regiao:'PR',pessoaSincronizada:false,pessoaAtiva:false};
+  E.cadastro.ADMIN={nome:'Administrativo',regiao:'SC',pessoaSincronizada:false,pessoaAtiva:false};
+  E.novas.push({tid:'LEGADO',qtd:17,regiao:'PR',mat:'N',tipoEnvio:'BACKUP',desde:'2026-11-10',linhas:1});
+  E.novas.push({tid:'SEM_CADASTRO',qtd:23,regiao:'PR',mat:'N',tipoEnvio:'BACKUP',desde:'2026-11-10',linhas:1});
+  E.novas.push({tid:'ANA',qtd:31,regiao:'SC',mat:'N',tipoEnvio:'BACKUP',desde:'2026-11-10',linhas:1});
+  mudou();irPara('relatorios');
+ });await p.waitForFunction(()=>relatorioPronto());
+ const central=await p.evaluate(()=>{
+  const r=calcularRelatorio({...UIrelatorios.filtros,situacao:'todos'}),pdfs=opcoesPdfTecnico(derivar(),'todos');
+  let bloqueado=false;try{dadosPdfTecnico('SAIDA','PR');}catch{bloqueado=true;}
+  return {rel:r.tecnicos.map(t=>t.tid).sort(),pdf:pdfs.map(t=>[t.tid,t.uf]).sort(),estoque:r.k.estoque,devolvidas:r.k.devolvidas,bloqueado,ativos:tecnicosDaRelacaoAtual().map(t=>t.tid).sort()};
+ });
+ assert.deepEqual(central,{rel:['ANA','BRUNO','NOVO','ZERO'],pdf:[['ANA','PR'],['BRUNO','SC'],['NOVO','RS'],['ZERO','PR']],estoque:10,devolvidas:2,bloqueado:true,ativos:['ANA','BRUNO','NOVO','ZERO']});
+ assert.equal(await p.locator('[data-mudar="relatorios-situacao"]').count(),0);
+ assert.equal(await p.locator('[name="tid"] option[value="LEGADO"]').count(),0);
+ assert.equal(await p.locator('[name="tid"] option[value="NOVO"]').count(),1);
+ assert.equal(await p.locator('[data-acao="pdf-tecnico-baixar"][data-tid="NOVO"]').count(),1);
+ const exportados=lerExcel(await baixar('central.xlsx',()=>p.locator('[data-formato="simples"]').click()));
+ assert.deepEqual(exportados.inventario,['Ana Atual','Bruno Atual']);assert.deepEqual(exportados.saidas,['Ana Atual']);
+ await p.evaluate(()=>irPara('tecnicos'));
+ const pendentes=await p.evaluate(()=>tecnicosSemWhatsApp().map(t=>t.tid).sort());
+ await p.locator('.secao-resumo [data-acao="ver-tecnicos-sem-whats"]').click();
+ assert.deepEqual((await p.locator('.whatsapp-pendencias-modal [data-whats-tid]').evaluateAll(xs=>xs.map(x=>x.dataset.whatsTid))).sort(),pendentes);
+ assert.deepEqual(pendentes,['ANA','BRUNO','NOVO','ZERO']);
+ await p.locator('.whatsapp-pendencias-modal .modal-topo [data-fechar]').click();
  assert.deepEqual(erros,[]);
  console.log('Relatórios por situação: ativos por padrão, excluídos com/sem estoque, histórico por período, totais/gráficos/seletores/PDFs/Excel coerentes, limpeza de filtros, acervo preservado e botão compacto com foco acessível nos dois temas passaram.');
 }finally{await browser.close();}

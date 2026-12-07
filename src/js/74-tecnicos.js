@@ -34,8 +34,8 @@ async function salvarWhatsAppPendente(tid,valor,esperado){
  exigirAdministrador();
  const numero=numeroWhatsAppCadastravel(valor);
  if(!numero)throw new Error('Informe um telefone brasileiro válido com DDD (10 ou 11 dígitos, mais o DDI 55 se desejar).');
- const conferir=(c,p)=>{
-  if(!tecnicoAtivoParaContato(c)||String(c.matricula||'')!==esperado.matricula||String(c.pessoaId||'')!==esperado.pessoaId||String(c.nome||'')!==esperado.nome||c.regiao!==esperado.regiao)throw new Error('O cadastro mudou. Feche e consulte novamente.');
+ const conferir=(c,p,cadastro)=>{
+  if(!tecnicoNaRelacaoAtual(tid,cadastro)||String(c.matricula||'')!==esperado.matricula||String(c.pessoaId||'')!==esperado.pessoaId||String(c.nome||'')!==esperado.nome||c.regiao!==esperado.regiao)throw new Error('O cadastro mudou. Feche e consulte novamente.');
   if(numeroWhatsAppCadastravel(c.telefone))throw new Error('Este técnico já possui um telefone válido. Atualize a lista; nenhum número foi substituído.');
   if(c.pessoaSincronizada&&(!p||p.matricula!==c.pessoaId||p.ativo!==true||p.area!=='tecnico'))throw new Error('O vínculo com Colaboradores mudou. Consulte novamente.');
   if(p&&numeroWhatsAppCadastravel(p.telefone))throw new Error('Já existe um número válido na ficha do colaborador. Confira o cadastro; nenhum dado foi substituído.');
@@ -45,7 +45,7 @@ async function salvarWhatsAppPendente(tid,valor,esperado){
    const ref=Acesso.fs.doc('cadastro/tecnicos'),snap=await tx.get(ref),c=snap.data()?.t?.[tid];
    const pessoaRef=c?.pessoaSincronizada&&c.pessoaId?Acesso.fs.doc('pessoas/'+c.pessoaId):null;
    const pessoaSnap=pessoaRef?await tx.get(pessoaRef):null,p=pessoaSnap?.data()||null;
-   conferir(c,p);
+   conferir(c,p,snap.data()?.t||{});
    // Só o telefone muda. Não alterar índice, peças, autorização ou configurações de cobrança.
    tx.set(ref,{t:{[tid]:{telefone:numero}}},{merge:true});
    if(pessoaRef)tx.update(pessoaRef,{telefone:numero,versao:(p.versao||0)+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()});
@@ -56,7 +56,7 @@ async function salvarWhatsAppPendente(tid,valor,esperado){
   }catch(e){toast('Telefone salvo. Atualize a lista para consultar o cadastro.','info');}
  }else{
   const cad=await Armazem.ler('cadastro/tecnicos'),c=(cad?.t||E.cadastro)[tid],path=c?.pessoaSincronizada&&c.pessoaId?'pessoas/'+c.pessoaId:'',p=path?await Armazem.ler(path):null;
-  conferir(c,p);
+  conferir(c,p,cad?.t||E.cadastro);
   await Armazem.gravar('cadastro/tecnicos',{...cad,t:{...(cad?.t||E.cadastro),[tid]:{...c,telefone:numero}}});
   E.existe.cadastro=true;
   if(path)await Armazem.gravar(path,{...p,telefone:numero,versao:(p.versao||0)+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()});
@@ -128,7 +128,7 @@ function renderTecnicos() {
         <td><span class="celula-tec">${avatar(t.nome, t.tipo)}<span><button class="link-forte" data-acao="tecnico" data-tid="${esc(t.tid)}">${esc(t.nome)}</button>${t.cad.apelido ? `<small class="sub-celula">${esc(t.nomeOriginal)}</small>` : ""}</span></span></td>
         <td class="mono">${esc(t.cad.matriculaAtual||t.cad.matricula||"—")}</td>
         <td>${regiaoTag(t.regiao)}<small class="sub-celula">${LOCALIDADES[t.localidade] || LOCALIDADES[""]}</small></td>
-        <td>${numeroWhatsAppCadastravel(t.telefone) ? `<span class="mono nowrap">${esc(fmtTelefone(t.telefone))}</span>` : podeAdministrar()&&tecnicoAtivoParaContato(t.cad)?`<button class="btn pequeno" data-acao="cadastrar-whats-tecnico" data-tid="${esc(t.tid)}">Cadastrar</button>`:`<span class="nota">Não cadastrado</span>`}</td>
+        <td>${numeroWhatsAppCadastravel(t.telefone) ? `<span class="mono nowrap">${esc(fmtTelefone(t.telefone))}</span>` : podeAdministrar()&&tecnicoNaRelacaoAtual(t.tid)?`<button class="btn pequeno" data-acao="cadastrar-whats-tecnico" data-tid="${esc(t.tid)}">Cadastrar</button>`:`<span class="nota">Não cadastrado</span>`}</td>
         <td class="num">${fmtNum(t.nUsadas)}</td><td class="num">${fmtNum(t.nRmdf)}</td>
         <td class="num ${t.nAtrasadas ? "txt-crit" : ""}">${fmtNum(t.nAtrasadas)}</td>
         <td class="num">${t.retornos.length ? `${t.maxDias} d` : "—"}</td>

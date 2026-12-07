@@ -310,8 +310,10 @@ service cloud.firestore {
       function textoPessoa(d,k,max) { return d[k] is string && d[k].size() <= max; }
       function fichaValida(d) {
         return d.keys().hasAll(['nome','matricula','regiao','area','localidade','ativo','nascimento','admissao','email','telefone','cep','logradouro','numero','complemento','bairro','cidade','estado','versao','atualizadoEm','atualizadoPor'])
-          && d.keys().hasOnly(['nome','matricula','regiao','area','localidade','ativo','nascimento','admissao','email','telefone','telegram','cep','logradouro','numero','complemento','bairro','cidade','estado','versao','atualizadoEm','atualizadoPor'])
+          && d.keys().hasOnly(['nome','matricula','regiao','area','localidade','ativo','nascimento','admissao','email','telefone','telegram','matriculaAtual','cep','logradouro','numero','complemento','bairro','cidade','estado','versao','atualizadoEm','atualizadoPor'])
           && d.matricula == id && id.matches('^[A-Z0-9_-]{1,40}$')
+          && d.get('matriculaAtual',id) is string && d.get('matriculaAtual',id).matches('^[A-Z0-9_-]{1,40}$')
+          && (d.get('matriculaAtual',id) == id || getAfter(/databases/$(database)/documents/matriculas_pessoas/$(d.matriculaAtual)).data.pessoa == id)
           && textoPessoa(d,'nome',120) && d.nome.size() > 0
           && d.regiao in ['PR','SC','RS'] && d.area in ['administrativo','tecnico']
           && d.localidade in ['','capital','interior'] && (d.area == 'tecnico' || d.localidade == '')
@@ -324,10 +326,32 @@ service cloud.firestore {
           && d.versao is int && d.atualizadoEm == request.time && porValido(d.atualizadoPor);
       }
       allow read: if administrador();
-      allow create: if administrador() && fichaValida(request.resource.data) && request.resource.data.versao == 1;
+      allow create: if administrador() && fichaValida(request.resource.data) && request.resource.data.versao == 1
+        && (!exists(/databases/$(database)/documents/matriculas_pessoas/$(id)) || get(/databases/$(database)/documents/matriculas_pessoas/$(id)).data.pessoa == id);
       allow update: if administrador() && fichaValida(request.resource.data) && request.resource.data.versao == resource.data.versao + 1
-        && (!('telegram' in resource.data) || 'telegram' in request.resource.data);
+        && (!('telegram' in resource.data) || 'telegram' in request.resource.data)
+        && (!('matriculaAtual' in resource.data) || 'matriculaAtual' in request.resource.data);
       allow delete: if false;
+    }
+    // Matrículas corrigidas ficam reservadas para a identidade original, sem reutilização acidental.
+    match /matriculas_pessoas/{id} {
+      allow read: if administrador();
+      allow create: if administrador() && id.matches('^[A-Z0-9_-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['pessoa','matricula','por','em'])
+        && request.resource.data.matricula == id && request.resource.data.pessoa is string
+        && request.resource.data.pessoa != id && !existsAfter(/databases/$(database)/documents/pessoas/$(id))
+        && getAfter(/databases/$(database)/documents/pessoas/$(request.resource.data.pessoa)).data.matriculaAtual == id
+        && porValido(request.resource.data.por) && request.resource.data.em == request.time;
+      allow update, delete: if false;
+    }
+    match /historico_matriculas/{id} {
+      allow read: if administrador();
+      allow create: if administrador() && request.resource.data.keys().hasOnly(['pessoa','anterior','atual','por','em'])
+        && request.resource.data.pessoa is string && request.resource.data.anterior is string && request.resource.data.atual is string
+        && request.resource.data.anterior != request.resource.data.atual
+        && getAfter(/databases/$(database)/documents/pessoas/$(request.resource.data.pessoa)).data.matriculaAtual == request.resource.data.atual
+        && porValido(request.resource.data.por) && request.resource.data.em == request.time;
+      allow update, delete: if false;
     }
     match /envios_aniversarios/{id} { allow read: if administrador(); allow write: if false; }
 

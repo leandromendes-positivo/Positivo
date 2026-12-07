@@ -9,7 +9,7 @@ const docImportacao=v=>textoIdentidadeImportacao(v).replace(/^(?:[-–—]+|N\/A
 const chamadoImportacao=v=>{const d=docImportacao(v);return d&&d!=='0'?d:'';};
 const assinaturaImportacaoRigorosa=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof v==='string'?v:JSON.stringify(v)))),b=>b.toString(16).padStart(2,'0')).join('');
 function assinaturaFonteImportacao(p){
- return JSON.stringify([p?.matricula||'',p?.nome||'',p?.regiao||'',p?.area||'',p?.ativo??null,p?.arquivado??null,p?.ciclo||'']);
+ return JSON.stringify([p?.matricula||'',p?.matriculaAtual||'',p?.nome||'',p?.regiao||'',p?.area||'',p?.ativo??null,p?.arquivado??null,p?.ciclo||'']);
 }
 function pessoasAutorizadasImportacao(pessoas,ferias){
  const mapa=new Map();

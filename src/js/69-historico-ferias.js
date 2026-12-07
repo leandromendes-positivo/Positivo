@@ -28,7 +28,7 @@ async function abrirHistoricoFerias(id) {
   }
   conferir();if(Acesso.usuario?.uid!==uid)return;
   const periodos=periodosConcluidosFerias([...estados.values()]);
-  return abrirModal({titulo:'Histórico de férias',subtitulo:`${nomeBonito(cadastro.nome)} · Matrícula ${cadastro.matricula}`,largura:'larga historico-ferias-modal',
+  return abrirModal({titulo:'Histórico de férias',subtitulo:`${nomeBonito(cadastro.nome)} · Matrícula ${typeof matriculaExibicaoPessoa==='function'?matriculaExibicaoPessoa(cadastro.matricula):cadastro.matricula}`,largura:'larga historico-ferias-modal',
     corpo:periodos.length?`<div class="ferias-historico"><p class="ferias-historico-resumo">${periodos.length} ${periodos.length===1?'período concluído':'períodos concluídos'} · ${periodos.reduce((s,p)=>s+p.dias,0)} dias de descanso · Mais recentes primeiro</p><ol>${periodos.map(p=>`<li class="ferias-historico-evento"><header><div><h3>${esc(fmtData(p.inicio))} a ${esc(fmtData(p.fim))}</h3><p>Ciclo ${esc(p.ciclo)} · ${esc(ufFerias(p.regiao)||'Centro de Custo não informado')}</p></div>${pill('ok',p.dias+' dias')}</header><dl class="ferias-historico-ficha"><div><dt>Saída</dt><dd>${esc(fmtData(p.inicio))}</dd></div><div><dt>Último dia de férias</dt><dd>${esc(fmtData(p.fim))}</dd></div><div><dt>Retorno</dt><dd>${esc(fmtData(retornoFerias(p)))}${p.retorno?' · ajustado':''}</dd></div><div><dt>Dias de descanso</dt><dd>${p.dias}</dd></div><div><dt>Dias vendidos no ciclo</dt><dd>${p.vendidos}</dd></div></dl></li>`).join('')}</ol></div>`:vazio('calendario','Nenhum período de férias concluído','O histórico considera as datas cadastradas. Programações futuras e férias canceladas não aparecem aqui.'),
     rodape:'<button class="btn" data-fechar>Fechar histórico</button>'});
 }

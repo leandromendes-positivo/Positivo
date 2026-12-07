@@ -1,4 +1,4 @@
-/* Cadastro privado por matrícula, separado dos ciclos de férias. */
+/* Cadastro privado: a chave original é permanente; a matrícula exibida pode ser corrigida. */
 const CAMPOS_PESSOAS = [
  ['Dados pessoais',[['nome','Nome completo'],['nascimento','Data de nascimento','date'],['email','E-mail','email'],['telefone','Telefone','tel'],['telegram','@Telegram']]],
  ['Dados profissionais',[['matricula','Matrícula'],['regiao','Centro de Custo','regiao'],['admissao','Data de admissão','date'],['area','Área','area'],['localidade','Localidade','localidade'],['ativo','Situação','ativo']]],
@@ -6,6 +6,22 @@ const CAMPOS_PESSOAS = [
 ];
 const UIPessoas={busca:'',regiao:'',situacao:'ativo',mes:''};
 function chavePessoa(m){return String(m||'').trim().toUpperCase();}
+function identidadePessoa(p){return chavePessoa(p?.idPessoa||p?.id||p?.matricula);}
+function matriculaExibicaoPessoa(m){
+ const k=chavePessoa(m),p=(E.pessoas||[]).find(p=>chavePessoa(p.matricula)===k);
+ return chavePessoa(p?.matriculaAtual)||k;
+}
+function matriculaInternaPessoa(m){
+ const k=chavePessoa(m),p=(E.pessoas||[]).find(p=>chavePessoa(p.matriculaAtual||p.matricula)===k);
+ return p?chavePessoa(p.matricula):k;
+}
+function matriculaEmUsoPessoa(nova,origem,pessoas,ferias,cadastro={}){
+ const n=chavePessoa(nova),o=chavePessoa(origem);
+ return (pessoas||[]).some(p=>chavePessoa(p.matricula)!==o&&(chavePessoa(p.matricula)===n||chavePessoa(p.matriculaAtual)===n))
+  || (n!==o&&(ferias||[]).some(f=>chavePessoa(f.matricula)===n))
+  || (n!==o&&Object.values(cadastro||{}).some(c=>chavePessoa(c.matricula)===n));
+}
+
 function dataPessoaValida(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<=hojeISO()&&somaDias(d,0)===d;}
 function anosPessoa(d,hoje=hojeISO()){if(!d||!dataPessoaValida(d))return '—';return Number(hoje.slice(0,4))-Number(d.slice(0,4))-(hoje.slice(5)<d.slice(5)?1:0);}
 function diaAniversarioPessoa(nascimento,ano){if(!nascimento)return '';const md=nascimento.slice(5);return ano+'-'+(md==='02-29'&&somaDias(ano+'-02-28',1).slice(5)==='03-01'?'02-28':md);}
@@ -13,9 +29,9 @@ function pessoasEquipe(){
  const mapa=new Map();
  for(const f of [...E.ferias].sort((a,b)=>Number(!!b.arquivado)-Number(!!a.arquivado)||comparar(a.ciclo,b.ciclo))){
    const k=chavePessoa(f.matricula);if(!k)continue;
-   mapa.set(k,{matricula:k,nome:f.nome,regiao:ufFerias(f.regiao),area:f.area||'',localidade:localidadeFerias(f)||'',ativo:!f.arquivado,versao:0});
+   mapa.set(k,{idPessoa:k,matricula:k,nome:f.nome,regiao:ufFerias(f.regiao),area:f.area||'',localidade:localidadeFerias(f)||'',ativo:!f.arquivado,versao:0});
  }
- if(podeAdministrar())for(const p of E.pessoas||[]){if(p.id===chavePessoa(p.matricula))mapa.set(p.id,p);}
+ if(podeAdministrar())for(const p of E.pessoas||[]){if(p.id===chavePessoa(p.matricula))mapa.set(p.id,{...p,idPessoa:p.id,matricula:chavePessoa(p.matriculaAtual||p.matricula)});}
  return [...mapa.values()].sort((a,b)=>comparar(a.nome,b.nome));
 }
 function aniversariantesPessoa(hoje=hojeISO()){
@@ -81,14 +97,14 @@ function copiarPessoa(p,grupo){
 // Pessoas é indexado por matrícula; o estoque é indexado por identificador do relatório.
  // Reutilize o patrimônio existente somente quando a correspondência é inequívoca.
 function tecnicoEquipamentosDaPessoa(p){
- const nome=chaveTexto(p.nome||''),mat=chavePessoa(p.matricula),regiao=String(p.regiao||'').toUpperCase();
+ const nome=chaveTexto(p.nome||''),mat=identidadePessoa(p),regiao=String(p.regiao||'').toUpperCase();
  const registros=Object.entries(E.cadastro||{}).filter(([tid,c])=>c&&(!regiao||c.regiao===regiao||[...(E.usadas||[]),...(E.novas||[]),...(E.rmdf||[])].some(i=>i.tid===tid&&i.regiao===regiao)));
- const porMatricula=registros.filter(([tid,c])=>mat&&(chavePessoa(c.matricula)===mat||(/^\d+$/.test(mat)&&(tid===mat||chavePessoa(c.nome)===mat))));
+ const porMatricula=Object.entries(E.cadastro||{}).filter(([tid,c])=>c&&mat&&(chavePessoa(c.matricula)===mat||(/^\d+$/.test(mat)&&(tid===mat||chavePessoa(c.nome)===mat))));
  if(porMatricula.length===1)return porMatricula[0][0];
  if(porMatricula.length>1||!nome||!regiao)return '';
- const homonimos=pessoasEquipe().filter(q=>chavePessoa(q.matricula)!==mat&&chaveTexto(q.nome||'')===nome&&q.regiao===regiao);
+ const homonimos=pessoasEquipe().filter(q=>identidadePessoa(q)!==mat&&chaveTexto(q.nome||'')===nome&&q.regiao===regiao);
  if(homonimos.length)return '';
- const porNome=registros.filter(([tid,c])=>c.nome&&chaveTexto(c.nome)===nome);
+ const porNome=registros.filter(([tid,c])=>c.nome&&chaveTexto(c.nome)===nome&&(!c.matricula||chavePessoa(c.matricula)===mat));
  return porNome.length===1?porNome[0][0]:'';
 }
 function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
@@ -137,7 +153,7 @@ function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
 function fichaPessoa(p){
  exigirAdministrador();
  const linhas=pessoasLinhas(p);
- const corpo='<div class="pessoas-ficha"><header><span class="ferias-avatar">'+esc(p.nome.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))+'</span><div><h3>'+esc(p.nome)+'</h3><p>'+esc(p.matricula)+' · '+esc(p.regiao||'Sem centro de custo')+'</p></div>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</header><div class="pessoas-metricas"><div><small>Idade</small><strong>'+anosPessoa(p.nascimento)+'</strong></div><div><small>Tempo de empresa (anos completos)</small><strong>'+anosPessoa(p.admissao)+'</strong></div></div>'+CAMPOS_PESSOAS.map(([grupo])=>'<section><div class="pessoas-ficha-titulo"><h4>'+grupo+'</h4><button class="btn pequeno" data-copiar-grupo="'+esc(grupo)+'">Copiar grupo</button></div><div class="pessoas-ficha-grade">'+linhas.filter(l=>l.grupo===grupo).map(l=>'<div><small>'+l.t+'</small><strong>'+esc(l.v||'Não informado')+'</strong><button type="button" class="btn pequeno" data-copiar-campo="'+l.k+'" '+(!l.v?'disabled':'')+' aria-label="Copiar '+l.t+'">Copiar</button></div>').join('')+'</div></section>').join('')+'<section><h4>Férias vinculadas</h4>'+ (E.ferias.filter(f=>chavePessoa(f.matricula)===p.matricula).map(f=>'<p>'+esc(f.ciclo)+' · '+esc(situacaoFerias(f))+' <button class="btn pequeno" data-pessoa-ferias="'+esc(f.id)+'">Ver / editar ciclo</button></p>').join('')||'<p class="nota">Sem ciclos cadastrados.</p>')+'<button class="btn" data-pessoa-ferias-novo>Programar férias</button></section></div>';
+ const corpo='<div class="pessoas-ficha"><header><span class="ferias-avatar">'+esc(p.nome.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))+'</span><div><h3>'+esc(p.nome)+'</h3><p>'+esc(p.matricula)+' · '+esc(p.regiao||'Sem centro de custo')+'</p></div>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</header><div class="pessoas-metricas"><div><small>Idade</small><strong>'+anosPessoa(p.nascimento)+'</strong></div><div><small>Tempo de empresa (anos completos)</small><strong>'+anosPessoa(p.admissao)+'</strong></div></div>'+CAMPOS_PESSOAS.map(([grupo])=>'<section><div class="pessoas-ficha-titulo"><h4>'+grupo+'</h4><button class="btn pequeno" data-copiar-grupo="'+esc(grupo)+'">Copiar grupo</button></div><div class="pessoas-ficha-grade">'+linhas.filter(l=>l.grupo===grupo).map(l=>'<div><small>'+l.t+'</small><strong>'+esc(l.v||'Não informado')+'</strong><button type="button" class="btn pequeno" data-copiar-campo="'+l.k+'" '+(!l.v?'disabled':'')+' aria-label="Copiar '+l.t+'">Copiar</button></div>').join('')+'</div></section>').join('')+'<section><h4>Férias vinculadas</h4>'+ (E.ferias.filter(f=>chavePessoa(f.matricula)===identidadePessoa(p)).map(f=>'<p>'+esc(f.ciclo)+' · '+esc(situacaoFerias(f))+' <button class="btn pequeno" data-pessoa-ferias="'+esc(f.id)+'">Ver / editar ciclo</button></p>').join('')||'<p class="nota">Sem ciclos cadastrados.</p>')+'<button class="btn" data-pessoa-ferias-novo>Programar férias</button></section></div>';
  const m=abrirModal({administrativo:true,titulo:'Ficha do colaborador',largura:'larga ficha-colaborador-modal',corpo,rodape:'<button class="btn" data-fechar>Fechar</button><button class="btn" data-editar-pessoa>Editar dados</button><button class="btn prim" data-copiar-todos>'+icone('copiar')+' Copiar todos os dados</button>'});
  prepararEquipamentosPessoa(m,p);
  m.el.addEventListener('click',e=>{if(!podeAdministrar()){m.fechar();return;}const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-copiar-todos'))copiarPessoa(p);if(b.dataset.copiarGrupo)copiarPessoa(p,b.dataset.copiarGrupo);if(b.dataset.copiarCampo){const l=linhas.find(x=>x.k===b.dataset.copiarCampo);if(l?.v)copiarTexto(l.v);}if(b.hasAttribute('data-editar-pessoa')){m.fechar();modalPessoa(p);}if(b.dataset.pessoaFerias){const f=E.ferias.find(x=>x.id===b.dataset.pessoaFerias);if(f){m.fechar();modalFerias(f);}}if(b.hasAttribute('data-pessoa-ferias-novo')){m.fechar();modalFerias(undefined,p);}});
@@ -150,10 +166,13 @@ function normalizarTelegramPessoa(valor){
  if(!/^[A-Za-z0-9_]{1,32}$/.test(usuario))throw new Error('Informe o @ do Telegram usando apenas letras, números e _ (até 32 caracteres), ou deixe em branco.');
  return '@'+usuario;
 }
+const LIMITES_PESSOA={nome:120,matricula:40,email:254,telefone:40,telegram:33,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
 function validarPessoa(p){
- if(!/^[A-Z0-9_-]{1,40}$/.test(p.matricula)||!p.nome||p.nome.length>120)throw new Error('Informe nome e matrícula válidos.');
+ if(!/^[A-Z0-9_-]{1,40}$/.test(p.matricula)||!p.nome||p.nome.length>120)throw new Error('Informe nome e matrícula válidos (letras, números, hífen ou sublinhado).');
  if(!UFS_FERIAS.includes(p.regiao)||!Object.hasOwn(AREAS_FERIAS,p.area))throw new Error('Selecione Centro de Custo e área.');
- if(p.localidade&&!Object.hasOwn(LOCALIDADES_FERIAS,p.localidade))throw new Error('Localidade inválida.');
+ if(p.localidade&&!Object.hasOwn(LOCALIDADES_FERIAS,p.localidade)||p.area!=='tecnico'&&p.localidade)throw new Error('Localidade inválida.');
+ if(typeof p.ativo!=='boolean')throw new Error('Selecione a situação do colaborador.');
+ for(const [k,max] of Object.entries(LIMITES_PESSOA))if(p[k]!=null&&(typeof p[k]!=='string'||p[k].length>max))throw new Error('Revise '+(CAMPOS_PESSOAS.flatMap(g=>g[1]).find(c=>c[0]===k)?.[1]||k)+'.');
  for(const k of ['nascimento','admissao'])if(p[k]&&!dataPessoaValida(p[k]))throw new Error('Revise as datas de nascimento e admissão.');
  if(p.nascimento&&p.admissao&&p.admissao<p.nascimento)throw new Error('A admissão não pode anteceder o nascimento.');
  if(p.email&&!emailValido(p.email))throw new Error('Informe um e-mail válido.');
@@ -161,28 +180,82 @@ function validarPessoa(p){
  if(p.estado&&!/^[A-Z]{2}$/.test(p.estado))throw new Error('Informe a sigla do estado do endereço.');
  return p;
 }
-async function salvarPessoa(p,versao){
+function montarDadosPessoa(p,anterior,origem,versao){
+ if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');
+ const campos=CAMPOS_PESSOAS.flatMap(g=>g[1].map(c=>c[0])),d={};
+ for(const k of campos)if(k!=='matricula'&&k!=='ativo'){
+  const v=Object.hasOwn(p,k)?p[k]:anterior?.[k];
+  d[k]=String(v??'').trim();
+ }
+ d.matricula=chavePessoa(p.matricula);d.ativo=p.ativo??anterior?.ativo??true;
+ d.email=d.email.toLowerCase();d.estado=d.estado.toUpperCase();d.telegram=normalizarTelegramPessoa(d.telegram);
+ if(d.area!=='tecnico')d.localidade='';
+ validarPessoa(d);
+ return {...d,matricula:origem,matriculaAtual:d.matricula,versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};
+}
+// O identificador da peça e os documentos de equipamento/férias nunca mudam por causa de uma correção cadastral.
+async function salvarPessoa(p,versao=0,original=null){
  exigirAdministrador();
- p={...p};if(Object.hasOwn(p,'telegram'))p.telegram=normalizarTelegramPessoa(p.telegram);
- validarPessoa(p);
- const caminho='pessoas/'+p.matricula;
- const criar=anterior=>{if((anterior?.versao||0)!==versao)throw new Error('Cadastro alterado em outra sessão. Reabra a ficha.');return {...p,...(!Object.hasOwn(p,'telegram')&&anterior&&Object.hasOwn(anterior,'telegram')?{telegram:anterior.telegram}:{}),versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};};
- if(Acesso.modo==='firebase')await Acesso.fs.runTransaction(async tx=>{
-  const ref=Acesso.fs.doc(caminho),controle=Acesso.fs.doc('cadastro/controle_pessoas'),[snap,rev]=await Promise.all([tx.get(ref),tx.get(controle)]),anterior=snap.exists?snap.data():null,d=criar(anterior);
-  tx.set(ref,d);
-  if(assinaturaFonteImportacao(anterior)!==assinaturaFonteImportacao(d))tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
- });
- else await Armazem.gravar(caminho,criar(await Armazem.ler(caminho)));
- await carregarPessoasPrivadas();mudou();
+ const nova=chavePessoa(p.matricula),origem=identidadePessoa(original)||nova;
+ if(!/^[A-Z0-9_-]{1,40}$/.test(nova)||!/^[A-Z0-9_-]{1,40}$/.test(origem))throw new Error('Informe uma matrícula válida.');
+ const caminho='pessoas/'+origem,aliasPath='matriculas_pessoas/'+nova;
+ const revisar=!!original&&nova!==chavePessoa(original.matricula);
+ // A consulta inclui cadastros legados por ciclo para evitar colisão mesmo sem ficha privada.
+ const revInicial=(await Armazem.ler('cadastro/controle_pessoas',{servidor:true}))?.revisao||0;
+ const [pessoas,ferias,cadastroDoc]=await Promise.all([Armazem.consultar('pessoas',{servidor:true,preservarHistorico:true}),Armazem.consultar('ferias',{servidor:true,preservarHistorico:true}),Armazem.ler('cadastro/tecnicos',{servidor:true,preservarHistorico:true})]);
+ if(matriculaEmUsoPessoa(nova,origem,pessoas,ferias,cadastroDoc?.t))throw new Error('Esta matrícula já pertence a outro colaborador. Nenhum dado foi alterado.');
+ if(!original&&!versao&&ferias.some(f=>chavePessoa(f.matricula)===origem))throw new Error('Matrícula já cadastrada no controle de férias. Abra a ficha existente.');
+ const preparar=(anterior,destino,alias,cad)=>{
+  if(destino&&nova!==origem||alias&&alias.pessoa!==origem)throw new Error('Esta matrícula está vinculada a outro colaborador ou reservada no histórico.');
+  const d=montarDadosPessoa({...p,matricula:nova},anterior,origem,versao);
+  const antes=anterior||original;
+  const identidadeMudou=antes&&(chaveTexto(antes.nome||'')!==chaveTexto(d.nome)||antes.regiao!==d.regiao);
+  let cadastro=null;
+  if(identidadeMudou&&antes.area==='tecnico'){
+   const t=Object.entries(cad?.t||{}),porMat=t.filter(([tid,c])=>chavePessoa(c.matricula)===origem);
+   const porNome=t.filter(([tid,c])=>c.regiao===antes.regiao&&chaveTexto(c.nome||'')===chaveTexto(antes.nome||''));
+   const candidatos=porMat.length?porMat:porNome;
+   if(candidatos.length>1||candidatos.some(([tid,c])=>c.matricula&&chavePessoa(c.matricula)!==origem))throw new Error('O vínculo operacional é ambíguo. Confira o técnico em Cadastros antes de alterar nome ou Centro de Custo.');
+   if(candidatos.length===1){
+    const [tid,c]=candidatos[0];
+    if(t.some(([outro,v])=>outro!==tid&&v.regiao===d.regiao&&chaveTexto(v.nome||'')===chaveTexto(d.nome)))throw new Error('Já existe outro técnico com esse nome no Centro de Custo selecionado.');
+    cadastro={...cad,t:{...cad.t,[tid]:{...c,nome:d.nome,chave:chaveTexto(d.nome),regiao:d.regiao,matricula:origem}}};
+   }
+  }
+  return {d,cadastro,alterouMatricula:(anterior?.matriculaAtual||anterior?.matricula||origem)!==nova};
+ };
+ if(Acesso.modo==='firebase'){
+  await Acesso.fs.runTransaction(async tx=>{
+   const ref=Acesso.fs.doc(caminho),controle=Acesso.fs.doc('cadastro/controle_pessoas'),alias=Acesso.fs.doc(aliasPath),dest=Acesso.fs.doc('pessoas/'+nova),cad=Acesso.fs.doc('cadastro/tecnicos');
+   const [snap,rev,reserva,alvo,operacional]=await Promise.all([tx.get(ref),tx.get(controle),tx.get(alias),tx.get(dest),tx.get(cad)]);
+   if((rev.data()?.revisao||0)!==revInicial)throw new Error('A relação de colaboradores mudou durante a edição. Reabra a ficha e tente novamente.');
+   const anterior=snap.data()||null,{d,cadastro,alterouMatricula}=preparar(anterior,alvo.data(),reserva.data(),operacional.data());
+   tx.set(ref,d);
+   if(nova!==origem&&!reserva.exists)tx.set(alias,{pessoa:origem,matricula:nova,por:identidadeAtual(),em:carimboServidor()});
+   if(alterouMatricula)tx.set(Acesso.fs.doc('historico_matriculas/'+crypto.randomUUID()),{pessoa:origem,anterior:anterior?.matriculaAtual||anterior?.matricula||origem,atual:nova,por:identidadeAtual(),em:carimboServidor()});
+   if(cadastro)tx.set(cad,cadastro);
+   if(cadastro||alterouMatricula||assinaturaFonteImportacao(anterior)!==assinaturaFonteImportacao(d))tx.set(controle,{revisao:(rev.data()?.revisao||0)+1});
+  });
+ }else{
+  const anterior=await Armazem.ler(caminho),reserva=await Armazem.ler(aliasPath),alvo=await Armazem.ler('pessoas/'+nova),{d,cadastro,alterouMatricula}=preparar(anterior,alvo,reserva,cadastroDoc);
+  await Armazem.gravar(caminho,d);
+  if(nova!==origem&&!reserva)await Armazem.gravar(aliasPath,{pessoa:origem,matricula:nova,por:identidadeAtual(),em:carimboServidor()});
+  if(alterouMatricula)await Armazem.gravar('historico_matriculas/'+crypto.randomUUID(),{pessoa:origem,anterior:anterior?.matriculaAtual||anterior?.matricula||origem,atual:nova,por:identidadeAtual(),em:carimboServidor()});
+  if(cadastro){await Armazem.gravar('cadastro/tecnicos',cadastro);E.cadastro=cadastro.t;}
+ }
+ await carregarPessoasPrivadas();
+ if(Acesso.modo==='firebase'){const [cad,rev]=await Promise.all([Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);E.cadastro=cad?.t||E.cadastro;E.revisaoCadastro=rev?.revisao||0;}
+ if(revisar&&normBusca(UIPessoas.busca)===normBusca(original.matricula))UIPessoas.busca=nova;
+ mudou();return nova;
 }
 async function modalPessoa(atual){
  exigirAdministrador();if(E.pessoasErro){await carregarPessoasPrivadas();if(!podeAdministrar())return;if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}if(atual)atual=pessoasEquipe().find(x=>x.matricula===atual.matricula)||atual;mudou();}
  const p=atual||{ativo:true},selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
- const limites={nome:120,matricula:40,email:254,telefone:40,telegram:33,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
- const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='matricula'&&atual?'readonly':'')+' '+(k==='telegram'?'placeholder="@usuario" autocomplete="off" autocapitalize="none" spellcheck="false"':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
- const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div></fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
+ const limites=LIMITES_PESSOA;
+ const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='telegram'?'placeholder="@usuario" autocomplete="off" autocapitalize="none" spellcheck="false"':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
+ const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div>'+(grupo==='Dados profissionais'?'<p class="nota">A matrícula pode ser corrigida. O vínculo interno, equipamentos e históricos são preservados.</p>':'')+'</fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
  const form=m.el.querySelector('form'),b=m.el.querySelector('[data-pessoa-salvar]');
- const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.telegram=normalizarTelegramPessoa(d.telegram);d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=e.message;b.disabled=false;}};
+ const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.telegram=normalizarTelegramPessoa(d.telegram);d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0,atual||null);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=['permission-denied','sem_permissao'].includes(e.code)?'Não foi possível salvar o cadastro. Verifique as permissões e a versão do sistema; nenhuma alteração parcial foi aplicada.':e.message;b.disabled=false;}};
  b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});
 }
 function prepararPessoas(){

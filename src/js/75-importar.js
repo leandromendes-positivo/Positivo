@@ -85,7 +85,7 @@ async function executarImportacao() {
 
 function mensagemErroImportacao(e,etapa=''){
  const codigo=e?.original?.code||e?.code||'';
- if(e?.amigavel&&!['unavailable','resource_exhausted','invalid_argument','sem_permissao'].includes(codigo))return e.message;
+ if(e?.amigavel&&!['unavailable','deadline-exceeded','resource_exhausted','invalid_argument','invalid-argument','sem_permissao','permission-denied','unauthenticated'].includes(codigo))return e.message;
  if(!codigo)return e?.message||'Falha inesperada ao validar a importação.';
  if(['permission-denied','unauthenticated','sem_permissao'].includes(codigo))return 'O Firebase recusou a operação na etapa: '+etapa+'. Verifique a sessão e as permissões. Nenhum lote não confirmado foi considerado concluído.';
  if(['unavailable','deadline-exceeded','resource_exhausted'].includes(codigo))return 'Falha de comunicação com o banco na etapa: '+etapa+'. Tente novamente; o sistema verifica o recibo antes de repetir uma gravação.';

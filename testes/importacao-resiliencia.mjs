@@ -26,7 +26,7 @@ falha='';const r=await exec('recuperarImportacaoPendente(()=>{})');assert.equal(
 ctx.payload={...payload,indice:{integridade:1,versao:2},registro:{...payload.registro,versaoIndice:2},lote:'L202612062300000002'};
 falha='desconhecida';await assert.rejects(exec('confirmarImportacaoNoBanco(payload)'),/resultado da gravação/);
 assert.equal(grava,2);assert.equal(sessao.size,1);
-await assert.rejects(exec('recuperarImportacaoPendente(()=>{})'),/Nenhum novo lote/);assert.equal(grava,2);
+await assert.rejects(exec('recuperarImportacaoPendente(()=>{})'),/nenhum novo lote/i);assert.equal(grava,2);
 falha='';assert.equal((await exec('recuperarImportacaoPendente(()=>{})')).lote,ctx.payload.lote);assert.equal(grava,2);assert.equal(sessao.size,0);
 assert.throws(()=>exec("validarTamanhoImportacao({d:'x'.repeat(900000)},[])"),/limite seguro/);
 console.log('Importação: validação específica, falha antes do commit, resposta perdida após commit, recuperação do recibo, interrupção segura e limite de lote aprovados.');

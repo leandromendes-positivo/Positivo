@@ -666,6 +666,16 @@ async function salvarTecnico(tid, campos) {
       campos[campo] = valor;
     }
   }
+  const c=E.cadastro[tid];
+  if(c?.pessoaSincronizada&&c.pessoaId&&typeof lerPessoaParaEdicao==='function'){
+    const p=await lerPessoaParaEdicao({idPessoa:c.pessoaId,matricula:c.pessoaId,versao:1});
+    const operacionais={...campos};delete operacionais.tipo;
+    const dados={...p};
+    for(const k of ['telefone','email','localidade'])if(Object.hasOwn(operacionais,k)){dados[k]=operacionais[k];delete operacionais[k];}
+    // Dados comuns e configurações individuais são gravados juntos na mesma transação.
+    await salvarPessoa(dados,p.versao,p,{tid,camposOperacionais:operacionais});
+    agendarResumo();return;
+  }
   await Armazem.mesclar("cadastro/tecnicos", { t: { [tid]: campos } }, E.existe.cadastro);
   E.cadastro = { ...E.cadastro, [tid]: { ...(E.cadastro[tid] || {}), ...campos } };
   E.existe.cadastro = true;

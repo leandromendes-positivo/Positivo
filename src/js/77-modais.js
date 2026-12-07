@@ -255,8 +255,9 @@ function modalTecnico(tid, focarPrazos = false, abaInicial = 'geral', aoSalvarEq
   const m = abrirModal({
     titulo: "Cadastro do técnico",
     administrativo: true,
-    subtitulo: `No relatório: ${nomeRelatorio}`,
+    subtitulo: c.pessoaSincronizada ? `${nomeRelatorio} · Matrícula ${c.matriculaAtual||c.matricula}` : `No relatório: ${nomeRelatorio}`,
     corpo: `<div class="cadastro-tecnico-abas" role="tablist" aria-label="Cadastro do técnico"><button type="button" role="tab" id="tec-tab-geral" aria-selected="true" aria-controls="tec-painel-geral" data-tec-aba="geral">Dados cadastrais</button><button type="button" role="tab" id="tec-tab-equip" aria-selected="false" aria-controls="tec-painel-equip" data-tec-aba="equipamentos" tabindex="-1">Equipamentos</button></div><div class="cadastro-tecnico-painel" id="tec-painel-geral" role="tabpanel" aria-labelledby="tec-tab-geral" data-tec-painel="geral"><form class="form" id="tec-form">
+      ${c.pessoaSincronizada?`<div class="faixa neutra compacta"><div><strong>Cadastro vinculado a Colaboradores</strong><span>Nome, matrícula, Centro de Custo, endereço e demais dados pessoais podem ser editados na ficha única.</span></div><button type="button" class="btn pequeno" data-tec-editar-pessoa>Editar dados completos</button></div>`:""}
       <label class="campo"><span>Nome para exibir</span><input type="text" name="apelido" maxlength="80" placeholder="${esc(nomeBonito(nomeRelatorio))}"><small>Deixe em branco para usar o nome do relatório. Útil para códigos numéricos.</small></label>
       <div class="campos-2">
         <label class="campo"><span>Limite próprio de peças novas</span><input type="number" name="meta" min="0" max="10000" placeholder="Padrão: ${esc(E.config.meta)}"><small>Em branco = limite padrão. 0 = sem limite. Estoque menor não exige reposição.</small></label>
@@ -286,6 +287,7 @@ function modalTecnico(tid, focarPrazos = false, abaInicial = 'geral', aoSalvarEq
     rodape: `<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-salvar>Salvar</button><button class="btn prim" data-equip-salvar hidden disabled>Salvar equipamentos</button>`,
   });
   prepararEquipamentosTecnico(m,tid,abaInicial,aoSalvarEquipamentos);
+  m.el.querySelector('[data-tec-editar-pessoa]')?.addEventListener('click',()=>{const p=pessoasEquipe().find(q=>identidadePessoa(q)===c.pessoaId);if(!p){toast('Atualize a lista de colaboradores.','erro');return;}m.fechar();modalPessoa(p);});
   const acaoSituacao=m.el.querySelector('.tecnico-situacao-admin .tecnico-relacao-acao');
   acaoSituacao?.addEventListener('click',async e=>{
     e.preventDefault();e.stopPropagation();

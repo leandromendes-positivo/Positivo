@@ -384,7 +384,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
     const codificadas = r.linhas.map(tipo === "novas" ? codificarNova : codificarUsada);
     if(rigorosa){
       const volta=codificadas.map(x=>tipo==='novas'?decodificarNova(x,regiao):decodificarUsada(x,regiao));
-      if(assinaturaQuantidadesPorTecnico(volta)!==assinaturaQuantidadesPorTecnico(l.itens)||volta.some((x,i)=>x.chamado!==r.linhas[i].chamado||x.nf!==r.linhas[i].nf||x.remessa!==r.linhas[i].remessa))throw new Error('Falha na conferência dos dados a gravar de '+l.nome+'. Nenhum saldo foi alterado.');
+      if(assinaturaQuantidadesPorTecnico(volta)!==assinaturaQuantidadesPorTecnico(l.itens)||assinaturaReferenciasImportacao(volta,tipo)!==assinaturaReferenciasImportacao(l.itens,tipo)||assinaturaSaldoCompletoImportacao(volta,tipo)!==assinaturaSaldoCompletoImportacao(r.linhas,tipo))throw new Error('Falha na conferência dos dados a gravar de '+l.nome+'. Nenhum saldo foi alterado.');
     }
     const partes = dividirEmPartes(codificadas);
     for (let i = 0; i < partes.length; i++) {
@@ -392,7 +392,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
     }
     if(rigorosa&&Acesso.modo==='firebase'){
       const gravadas=await lerArquivoDoIndice(chave,{gen,partes:partes.length,itens:codificadas.length,qtd:r.resumo.qtd,politicaQuantidades:2},true);
-      if(assinaturaQuantidadesPorTecnico(gravadas)!==assinaturaQuantidadesPorTecnico(r.linhas)||assinaturaRegistroImportacao(gravadas.map(x=>[x.k,x.ref,x.qtd,x.chamado,x.nf,x.remessa]))!==assinaturaRegistroImportacao(r.linhas.map(x=>[x.k,x.ref,x.qtd,x.chamado,x.nf,x.remessa])))throw new Error('O banco não confirmou as quantidades e documentos de '+l.nome+'. Nenhum saldo oficial foi alterado.');
+      if(assinaturaQuantidadesPorTecnico(gravadas)!==assinaturaQuantidadesPorTecnico(r.linhas)||assinaturaSaldoCompletoImportacao(gravadas,tipo)!==assinaturaSaldoCompletoImportacao(r.linhas,tipo))throw new Error('O banco não confirmou as quantidades e documentos de '+l.nome+'. Nenhum saldo oficial foi alterado.');
     }
     const atual = (indiceBase.arquivos || {})[chave] || null;
     const anterior = (indiceBase.anterior || {})[chave] || null;
@@ -421,7 +421,7 @@ async function importarLote(lidos, aoProgresso = () => {}, opcoes = {}) {
   for(const [tid,c] of Object.entries(novosTecs))cadastroPortal[tid]={...cadastroPortal[tid],...c};
   const controleRigoroso=rigorosa?{integridade:1,politicaQuantidades:2,loteRigoroso:lote,revisaoCadastro,autorizados:autorizacao.autorizados,gruposBloqueados:bloqueados,conciliacoes}:{};
   if(rigorosa){for(const tipo of ['usadas','novas','rmdf'])fotoPortal[tipo]=fotoPortal[tipo].filter(i=>filtroPecaRigorosa(i,tipo,controleRigoroso));
-    for(const [chave,l] of grupos){const [tipo,regiao]=chave.split(':');if(assinaturaQuantidadesPorTecnico(fotoPortal[tipo].filter(i=>i.regiao===regiao))!==assinaturaQuantidadesPorTecnico(l.itens))throw new Error('O saldo individual não corresponde à planilha de '+l.nome+'. Nenhum saldo oficial foi alterado.');}
+    for(const [chave,l] of grupos){const [tipo,regiao]=chave.split(':');if(assinaturaQuantidadesPorTecnico(fotoPortal[tipo].filter(i=>i.regiao===regiao))!==assinaturaQuantidadesPorTecnico(l.itens)||assinaturaReferenciasImportacao(fotoPortal[tipo].filter(i=>i.regiao===regiao),tipo)!==assinaturaReferenciasImportacao(l.itens,tipo))throw new Error('O saldo individual não corresponde à planilha de '+l.nome+'. Nenhum saldo oficial foi alterado.');}
   }
   const portal=await prepararSaldosTecnicos(fotoPortal.usadas,fotoPortal.novas,cadastroPortal,{...catalogoBase,...novosMats},versao,fotoPortal.rmdf);
   const reversivel=Object.fromEntries([...fotos.keys()].map(c=>[c,!rigorosa]));

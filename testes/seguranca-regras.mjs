@@ -108,6 +108,12 @@ try {
  await assertFails(patrim.set({...eqPessoa,pessoaId:'OUTRO',versao:2,atualizadoEm:stamp()}));
  await assertSucceeds(patrim.set({...eqPessoa,notebook:{...eqPessoa.notebook,hostname:'PC-CORRIGIDO'},versao:2,atualizadoEm:stamp()}));
  await assertFails(patrim.delete());
+ // Uma ficha legada sem área pode ser completada aos poucos, sem liberar importação.
+ await assertFails(dono.doc('pessoas/SEM-AREA').set({...ficha,matricula:'SEM-AREA',area:'',localidade:'',versao:1,atualizadoEm:stamp()}));
+ await env.withSecurityRulesDisabled(async c=>{await c.firestore().doc('pessoas/LEGADO-AREA').set({...ficha,matricula:'LEGADO-AREA',matriculaAtual:'LEGADO-AREA',area:'',localidade:'',versao:1});});
+ await assertSucceeds(dono.doc('pessoas/LEGADO-AREA').update({telefone:'41999999999',versao:2,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertSucceeds(dono.doc('pessoas/LEGADO-AREA').update({area:'tecnico',versao:3,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertFails(dono.doc('pessoas/LEGADO-AREA').update({area:'',versao:4,atualizadoEm:stamp(),atualizadoPor:por}));
  await assertFails(dono.doc('pessoas/123').delete());
  await assertFails(dono.doc('envios_aniversarios/2026-12-06').set({estado:'enviado'}));
 

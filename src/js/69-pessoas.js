@@ -25,6 +25,12 @@ function matriculaEmUsoPessoa(nova,origem,pessoas,ferias,cadastro={}){
 function dataPessoaValida(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<=hojeISO()&&somaDias(d,0)===d;}
 function anosPessoa(d,hoje=hojeISO()){if(!d||!dataPessoaValida(d))return '—';return Number(hoje.slice(0,4))-Number(d.slice(0,4))-(hoje.slice(5)<d.slice(5)?1:0);}
 function diaAniversarioPessoa(nascimento,ano){if(!nascimento)return '';const md=nascimento.slice(5);return ano+'-'+(md==='02-29'&&somaDias(ano+'-02-28',1).slice(5)==='03-01'?'02-28':md);}
+// Uma ficha usa os mesmos campos e os mesmos controles, independentemente da origem.
+function normalizarFichaPessoa(p){
+ const dados={};
+ for(const [grupo,campos] of CAMPOS_PESSOAS)for(const [k] of campos)dados[k]=k==='ativo'?p.ativo===true:String(p[k]??'');
+ return {...p,...dados};
+}
 function pessoasDaBase(pessoas,ferias){
  const mapa=new Map();
  for(const f of [...(ferias||[])].sort((a,b)=>Number(!!b.arquivado)-Number(!!a.arquivado)||comparar(a.ciclo,b.ciclo))){
@@ -32,7 +38,7 @@ function pessoasDaBase(pessoas,ferias){
    mapa.set(k,{idPessoa:k,origemFerias:f.id,matricula:k,nome:f.nome,regiao:ufFerias(f.regiao),area:f.area||'',localidade:localidadeFerias(f)||'',ativo:!f.arquivado,versao:0});
  }
  for(const p of pessoas||[]){if(p.id===chavePessoa(p.matricula))mapa.set(p.id,{...p,idPessoa:p.id,matricula:chavePessoa(p.matriculaAtual||p.matricula)});}
- return [...mapa.values()].sort((a,b)=>comparar(a.nome,b.nome));
+ return [...mapa.values()].map(normalizarFichaPessoa).sort((a,b)=>comparar(a.nome,b.nome));
 }
 function pessoasEquipe(){return pessoasDaBase(podeAdministrar()?E.pessoas:[],E.ferias);}
 function aniversariantesPessoa(hoje=hojeISO()){
@@ -148,6 +154,7 @@ function prepararEquipamentosPessoa(m,p,abaInicial='dados'){
 }
 function fichaPessoa(p){
  exigirAdministrador();
+ p=normalizarFichaPessoa(pessoasEquipe().find(q=>identidadePessoa(q)===identidadePessoa(p))||p);
  const linhas=pessoasLinhas(p);
  const corpo='<div class="pessoas-ficha"><header><span class="ferias-avatar">'+esc(p.nome.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))+'</span><div><h3>'+esc(p.nome)+'</h3><p>'+esc(p.matricula)+' · '+esc(p.regiao||'Sem centro de custo')+'</p></div>'+pill(p.ativo?'ok':'neutro',p.ativo?'Ativo':'Inativo')+'</header><div class="pessoas-metricas"><div><small>Idade</small><strong>'+anosPessoa(p.nascimento)+'</strong></div><div><small>Tempo de empresa (anos completos)</small><strong>'+anosPessoa(p.admissao)+'</strong></div></div>'+CAMPOS_PESSOAS.map(([grupo])=>'<section><div class="pessoas-ficha-titulo"><h4>'+grupo+'</h4><button class="btn pequeno" data-copiar-grupo="'+esc(grupo)+'">Copiar grupo</button></div><div class="pessoas-ficha-grade">'+linhas.filter(l=>l.grupo===grupo).map(l=>'<div><small>'+l.t+'</small><strong>'+esc(l.v||'Não informado')+'</strong><button type="button" class="btn pequeno" data-copiar-campo="'+l.k+'" '+(!l.v?'disabled':'')+' aria-label="Copiar '+l.t+'">Copiar</button></div>').join('')+'</div></section>').join('')+'<section><h4>Férias vinculadas</h4>'+ (E.ferias.filter(f=>chavePessoa(f.matricula)===identidadePessoa(p)).map(f=>'<p>'+esc(f.ciclo)+' · '+esc(situacaoFerias(f))+' <button class="btn pequeno" data-pessoa-ferias="'+esc(f.id)+'">Ver / editar ciclo</button></p>').join('')||'<p class="nota">Sem ciclos cadastrados.</p>')+'<button class="btn" data-pessoa-ferias-novo>Programar férias</button></section></div>';
  const m=abrirModal({administrativo:true,titulo:'Ficha do colaborador',largura:'larga ficha-colaborador-modal',corpo,rodape:'<button class="btn" data-fechar>Fechar</button><button class="btn" data-editar-pessoa>Editar dados</button><button class="btn prim" data-copiar-todos>'+icone('copiar')+' Copiar todos os dados</button>'});
@@ -163,9 +170,9 @@ function normalizarTelegramPessoa(valor){
  return '@'+usuario;
 }
 const LIMITES_PESSOA={nome:120,matricula:40,email:254,telefone:40,telegram:33,cep:9,logradouro:160,numero:30,complemento:100,bairro:100,cidade:100,estado:2};
-function validarPessoa(p){
+function validarPessoa(p,permitirAreaPendente=false){
  if(!/^[A-Z0-9_-]{1,40}$/.test(p.matricula)||!p.nome||p.nome.length>120)throw new Error('Informe nome e matrícula válidos (letras, números, hífen ou sublinhado).');
- if(!UFS_FERIAS.includes(p.regiao)||!Object.hasOwn(AREAS_FERIAS,p.area))throw new Error('Selecione Centro de Custo e área.');
+ if(!UFS_FERIAS.includes(p.regiao)||(!Object.hasOwn(AREAS_FERIAS,p.area)&&!(permitirAreaPendente&&p.area==='')))throw new Error('Selecione Centro de Custo e área.');
  if(p.localidade&&!Object.hasOwn(LOCALIDADES_FERIAS,p.localidade)||p.area!=='tecnico'&&p.localidade)throw new Error('Localidade inválida.');
  if(typeof p.ativo!=='boolean')throw new Error('Selecione a situação do colaborador.');
  for(const [k,max] of Object.entries(LIMITES_PESSOA))if(p[k]!=null&&(typeof p[k]!=='string'||p[k].length>max))throw new Error('Revise '+(CAMPOS_PESSOAS.flatMap(g=>g[1]).find(c=>c[0]===k)?.[1]||k)+'.');
@@ -186,7 +193,7 @@ function montarDadosPessoa(p,anterior,origem,versao){
  d.matricula=chavePessoa(p.matricula);d.ativo=p.ativo??anterior?.ativo??true;
  d.email=d.email.toLowerCase();d.estado=d.estado.toUpperCase();d.telegram=normalizarTelegramPessoa(d.telegram);
  if(d.area!=='tecnico')d.localidade='';
- validarPessoa(d);
+ validarPessoa(d,!!anterior&&anterior.area==='');
  return {...d,matricula:origem,matriculaAtual:d.matricula,versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};
 }
 // O identificador da peça e os documentos de equipamento/férias nunca mudam por causa de uma correção cadastral.
@@ -246,10 +253,10 @@ async function salvarPessoa(p,versao=0,original=null){
 }
 async function modalPessoa(atual){
  exigirAdministrador();if(E.pessoasErro){await carregarPessoasPrivadas();if(!podeAdministrar())return;if(E.pessoasErro){toast(E.pessoasErro,'erro');return;}if(atual)atual=pessoasEquipe().find(x=>x.matricula===atual.matricula)||atual;mudou();}
- const p=atual||{ativo:true},selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
+ const p=atual?normalizarFichaPessoa(atual):{ativo:true},areaPendente=!!atual&&p.versao>0&&p.area==='',selects={regiao:UFS_FERIAS.map(r=>[r,r]),area:Object.entries(AREAS_FERIAS),localidade:Object.entries(LOCALIDADES_FERIAS),ativo:[['true','Ativo'],['false','Inativo']]};
  const limites=LIMITES_PESSOA;
- const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+(['regiao','area','ativo'].includes(k)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">Selecione</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='telegram'?'placeholder="@usuario" autocomplete="off" autocapitalize="none" spellcheck="false"':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
- const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div>'+(grupo==='Dados profissionais'?'<p class="nota">A matrícula pode ser corrigida. O vínculo interno, equipamentos e históricos são preservados.</p>':'')+'</fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
+ const campo=([k,t,tipo='text'])=>'<label class="campo"><span>'+t+'</span>'+ (selects[tipo]?'<select name="'+k+'" '+((['regiao','ativo'].includes(k)||k==='area'&&!areaPendente)?'required':'')+'>'+(tipo==='ativo'?'':'<option value="">'+(tipo==='area'&&areaPendente?'Não informada':'Selecione')+'</option>')+selects[tipo].map(([v,n])=>'<option value="'+esc(v)+'" '+(String(p[k])===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+tipo+'" value="'+esc(p[k]||'')+'" '+(limites[k]?'maxlength="'+limites[k]+'"':'')+' '+(['nome','matricula'].includes(k)?'required':'')+' '+(k==='telegram'?'placeholder="@usuario" autocomplete="off" autocapitalize="none" spellcheck="false"':'')+' '+(tipo==='date'?'min="1900-01-01" max="'+hojeISO()+'"':'')+'>')+'</label>';
+ const m=abrirModal({administrativo:true,titulo:atual?'Editar ficha do colaborador':'Novo colaborador',subtitulo:'Dados privados · acesso exclusivo da administração',largura:'larga',corpo:'<form class="form pessoas-form">'+CAMPOS_PESSOAS.map(([grupo,campos])=>'<fieldset><legend>'+grupo+'</legend><div class="ferias-campos">'+campos.map(campo).join('')+'</div>'+(grupo==='Dados profissionais'?'<p class="nota">A matrícula pode ser corrigida. O vínculo interno, equipamentos e históricos são preservados.'+(areaPendente?' Área não informada: selecione Técnico ou Administrativo quando confirmar essa informação. A importação de peças exige a área Técnico.':'')+'</p>':'')+'</fieldset>').join('')+'<p role="alert" data-pessoa-erro></p></form>',rodape:'<button class="btn" data-fechar>Cancelar</button><button class="btn prim" data-pessoa-salvar>Salvar cadastro</button>'});
  const form=m.el.querySelector('form'),b=m.el.querySelector('[data-pessoa-salvar]');
  const salvar=async()=>{if(b.disabled||!form.reportValidity())return;b.disabled=true;try{const d=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));d.matricula=chavePessoa(d.matricula);d.estado=d.estado.toUpperCase();d.email=d.email.toLowerCase();d.telegram=normalizarTelegramPessoa(d.telegram);d.ativo=d.ativo==='true';if(d.area!=='tecnico')d.localidade='';if(!atual&&pessoasEquipe().some(x=>x.matricula===d.matricula))throw new Error('Matrícula já cadastrada. Localize a ficha para editar.');await salvarPessoa(d,p.versao||0,atual||null);m.fechar();toast('Cadastro salvo.');}catch(e){m.el.querySelector('[data-pessoa-erro]').textContent=['permission-denied','sem_permissao'].includes(e.code)?'Não foi possível salvar o cadastro. Verifique as permissões e a versão do sistema; nenhuma alteração parcial foi aplicada.':e.message;b.disabled=false;}};
  b.addEventListener('click',salvar);form.addEventListener('submit',e=>{e.preventDefault();salvar();});

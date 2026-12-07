@@ -100,6 +100,7 @@ jobs:
           node testes/reversao-importacao.mjs
           node testes/lembretes-ferias.mjs
           node testes/aniversarios.mjs
+          node testes/normalizacao-pessoas.mjs
           node testes/cloudflare-ferias.mjs
           node testes/contas.mjs
           node testes/conflitos-ferias.mjs
@@ -165,6 +166,15 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           INITIAL_ADMIN_EMAIL: ${{ inputs.administrador_inicial || vars.INITIAL_ADMIN_EMAIL }}
         run: node publicar.mjs
+      - name: Normalizar fichas legadas autorizadas
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Normalizar fichas legadas de colaboradores')
+        working-directory: seguranca
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          NORMALIZAR_PESSOAS_AUTORIZACAO: fichas-legadas-2026-12-06
+        run: |
+          node aplicar-normalizacao-pessoas.mjs
+          node auditar-pessoas.mjs
       - name: Conferir dados de TO para a exclusão autorizada
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Retirar TO da operacao')
         working-directory: seguranca

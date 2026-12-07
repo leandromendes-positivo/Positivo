@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {planejarNormalizacao} from '../seguranca/normalizacao-pessoas.mjs';
+const f=(matricula,nome,extra={})=>({id:matricula+'-ciclo',matricula,nome,regiao:'PR',ciclo:'2026',...extra});
+const ferias=[f('0001','Pessoa antiga'),f('0002','Pessoa completa',{area:'tecnico'}),f('0003','Pessoa com reserva'),f('0004','Pessoa conflitante'),f('0004','Outra pessoa',{ciclo:'2025'}),f('0005','Pessoa sem área',{localidade:'capital'}),f('0006','Pessoa inativa',{arquivado:true})];
+const existentes=[{id:'0002',matricula:'0002',nome:'Pessoa completa',email:'teste@example.com'}];
+const reservas=[{id:'0003',pessoa:'OUTRA'}];
+const a=planejarNormalizacao(existentes,ferias,reservas);
+assert.deepEqual(a.aCriar.map(x=>x.id),['0001','0005','0006']);
+assert.equal(a.aCriar[0].dados.area,'');assert.equal(a.aCriar[0].dados.email,'');assert.equal(a.aCriar[1].dados.localidade,'');assert.equal(a.aCriar[2].dados.ativo,false);
+assert.equal(a.pendencias.length,2);assert.equal(existentes[0].email,'teste@example.com');
+const b=planejarNormalizacao([...existentes,...a.aCriar.map(x=>({id:x.id,...x.dados}))],ferias,reservas);
+assert.equal(b.aCriar.length,0,'idempotente');
+console.log('Normalização: fichas existentes preservadas, áreas desconhecidas não inferidas, conflitos/reservas bloqueados, zeros à esquerda e idempotência aprovados.');

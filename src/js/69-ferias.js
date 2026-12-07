@@ -79,6 +79,8 @@ async function salvarFerias(f, versao = 0) {
   exigirAdministrador();
   if(typeof matriculaInternaPessoa==='function')f={...f,matricula:matriculaInternaPessoa(f.matricula)};
   if(Acesso.modo==='firebase'){const reserva=await Armazem.ler('matriculas_pessoas/'+String(f.matricula||'').trim().toUpperCase(),{servidor:true});if(reserva){const pessoa=await Armazem.ler('pessoas/'+reserva.pessoa,{servidor:true});if(!pessoa||chaveTexto(pessoa.nome)!==chaveTexto(f.nome))throw new Error('A matrícula está vinculada a outro colaborador. Confira o cadastro em Pessoas.');f={...f,matricula:reserva.pessoa};}}
+  const anteriorLocal=E.ferias.find(x=>x.id===f.id);
+  if(anteriorLocal&&String(anteriorLocal.matricula).trim().toUpperCase()!==String(f.matricula).trim().toUpperCase()&&(E.pessoas||[]).some(p=>String(p.matricula).trim().toUpperCase()===String(anteriorLocal.matricula).trim().toUpperCase()))throw new Error('Para corrigir a matrícula de um colaborador já vinculado, use Pessoas → Colaboradores → Editar dados. O ciclo de férias será preservado.');
   validarFerias(f);
   if (E.ferias.some(x => x.id !== f.id && x.matricula === f.matricula && normBusca(x.ciclo) === normBusca(f.ciclo))) throw new Error("Já existe um planejamento para esta matrícula e ciclo. Edite o cadastro existente.");
   const id = f.id || crypto.randomUUID(), caminho = `ferias/${id}`;

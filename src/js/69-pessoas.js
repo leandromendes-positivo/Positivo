@@ -209,13 +209,13 @@ async function salvarPessoa(p,versao=0,original=null){
   if(destino&&nova!==origem||alias&&alias.pessoa!==origem)throw new Error('Esta matrícula está vinculada a outro colaborador ou reservada no histórico.');
   const d=montarDadosPessoa({...p,matricula:nova},anterior,origem,versao);
   const antes=anterior||original;
-  const identidadeMudou=antes&&(chaveTexto(antes.nome||'')!==chaveTexto(d.nome)||antes.regiao!==d.regiao);
+  const identidadeMudou=antes&&(String(antes.nome||'').trim()!==d.nome||antes.regiao!==d.regiao);
   let cadastro=null;
   if(identidadeMudou&&antes.area==='tecnico'){
    const t=Object.entries(cad?.t||{}),porMat=t.filter(([tid,c])=>chavePessoa(c.matricula)===origem);
    const porNome=t.filter(([tid,c])=>c.regiao===antes.regiao&&chaveTexto(c.nome||'')===chaveTexto(antes.nome||''));
    const candidatos=porMat.length?porMat:porNome;
-   if(candidatos.length>1||candidatos.some(([tid,c])=>c.matricula&&chavePessoa(c.matricula)!==origem))throw new Error('O vínculo operacional é ambíguo. Confira o técnico em Cadastros antes de alterar nome ou Centro de Custo.');
+   if(candidatos.length>1||(!porMat.length&&pessoas.some(q=>chavePessoa(q.matricula)!==origem&&q.regiao===antes.regiao&&chaveTexto(q.nome||'')===chaveTexto(antes.nome||''))&&candidatos.length)||candidatos.some(([tid,c])=>c.matricula&&chavePessoa(c.matricula)!==origem))throw new Error('O vínculo operacional é ambíguo. Confira o técnico em Cadastros antes de alterar nome ou Centro de Custo.');
    if(candidatos.length===1){
     const [tid,c]=candidatos[0];
     if(t.some(([outro,v])=>outro!==tid&&v.regiao===d.regiao&&chaveTexto(v.nome||'')===chaveTexto(d.nome)))throw new Error('Já existe outro técnico com esse nome no Centro de Custo selecionado.');

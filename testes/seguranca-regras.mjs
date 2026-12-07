@@ -81,6 +81,22 @@ try {
  await assertFails(operador.doc('pessoas/123').get());
  await assertFails(dono.doc('pessoas/123').set({...ficha,versao:4,atualizadoEm:stamp(),atualizadoPor:por}));
  await assertSucceeds(dono.doc('pessoas/123').update({telegram:'',versao:4,atualizadoEm:stamp(),atualizadoPor:por}));
+ // Correção de matrícula: a chave da ficha permanece e a reserva não pode ser reutilizada.
+ await assertFails(dono.doc('pessoas/123').update({matriculaAtual:'00124',versao:5,atualizadoEm:stamp(),atualizadoPor:por}));
+ const alias=dono.doc('matriculas_pessoas/00124'),corrigida={matriculaAtual:'00124',versao:5,atualizadoEm:stamp(),atualizadoPor:por};
+ const loteMat=dono.batch();loteMat.update(dono.doc('pessoas/123'),corrigida);
+ loteMat.set(alias,{pessoa:'123',matricula:'00124',por,em:stamp()});
+ loteMat.set(dono.doc('historico_matriculas/teste-matricula'),{pessoa:'123',anterior:'123',atual:'00124',por,em:stamp()});
+ await assertSucceeds(loteMat.commit());
+ assert.equal((await dono.doc('pessoas/123').get()).data().matricula,'123');
+ assert.equal((await dono.doc('pessoas/123').get()).data().matriculaAtual,'00124');
+ await assertFails(dono.doc('pessoas/00124').set({...ficha,matricula:'00124',versao:1,atualizadoEm:stamp()}));
+ await assertFails(alias.delete());await assertFails(alias.update({pessoa:'outra'}));
+ await assertFails(operador.doc('matriculas_pessoas/00124').get());
+ await assertFails(operador.doc('historico_matriculas/teste-matricula').get());
+ await assertFails(dono.doc('pessoas/123').set({...ficha,telegram:'',versao:6,atualizadoEm:stamp()}));
+ await assertSucceeds(dono.doc('pessoas/123').update({matriculaAtual:'123',versao:6,atualizadoEm:stamp(),atualizadoPor:por}));
+ await assertFails(dono.doc('pessoas/00124').set({...ficha,matricula:'00124',versao:1,atualizadoEm:stamp()}));
  await assertFails(dono.doc('pessoas/123').delete());
  await assertFails(dono.doc('envios_aniversarios/2026-12-06').set({estado:'enviado'}));
 

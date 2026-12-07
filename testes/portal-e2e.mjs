@@ -171,5 +171,33 @@ try{
  await admin.waitForFunction(()=>!E.usuarios.some(u=>u.email==='ana@empresa.com'));
  await admin.locator('.modal-fundo').waitFor({state:'detached'});
  assert.deepEqual(await admin.evaluate(async()=>[await Armazem.ler('usuarios/ana@empresa.com',{servidor:true}),await Armazem.ler('vinculos_tecnicos/PR--ANA_PORTAL',{servidor:true}),(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).celular.serial,E.novas[0].qtd]),[null,null,'000123XYZ',5]);
+ // Todos os campos da ficha são editáveis; matrícula preserva a identidade de estoque e patrimônio.
+ const antesMat=await admin.evaluate(()=>({k:E.novas[0].k,ref:E.novas[0].ref,tid:E.novas[0].tid,qtd:E.novas[0].qtd}));
+ await admin.evaluate(()=>modalPessoa(pessoasEquipe().find(p=>p.matricula==='FICHA-EQ')));
+ const edit=admin.locator('.pessoas-form'),mat=edit.locator('[name="matricula"]');await edit.waitFor();
+ assert.equal(await mat.evaluate(el=>!el.readOnly&&!el.disabled),true);
+ await mat.fill('FICHA-BIA');await admin.locator('[data-pessoa-salvar]').click();
+ await edit.locator('[data-pessoa-erro]').getByText('Esta matrícula já pertence',{exact:false}).waitFor();
+ await mat.fill('00073501');
+ const campos={nome:'ANA PORTAL CORRIGIDA',email:'ana.teste@example.com',telefone:'41999999999',telegram:'ana_teste',cep:'80000-001',logradouro:'Rua Teste',numero:'007',complemento:'Bloco B',bairro:'Centro',cidade:'Curitiba',estado:'PR'};
+ for(const [k,v] of Object.entries(campos))await edit.locator('[name="'+k+'"]').fill(v);
+ await edit.locator('[name="localidade"]').selectOption('interior');
+ await admin.evaluate(()=>{for(const [k,v] of Object.entries({nascimento:'1990-01-02',admissao:'2020-02-03'})){const el=document.querySelector('.pessoas-form [name="'+k+'"]');el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));}});
+ await admin.locator('[data-pessoa-salvar]').click();await edit.waitFor({state:'detached'});
+ const depoisMat=await admin.evaluate(async()=>{
+  const p=pessoasEquipe().find(x=>x.matricula==='00073501'),raw=await Armazem.ler('pessoas/FICHA-EQ',{servidor:true});
+  return {p,raw,qtd:E.novas[0].qtd,tid:tecnicoEquipamentosDaPessoa(p),serial:(await Armazem.ler('equipamentos_tecnicos/ANA_PORTAL',{servidor:true})).celular.serial,contagem:pessoasEquipe().filter(p=>p.idPessoa==='FICHA-EQ').length};
+ });
+ assert.equal(depoisMat.p.matricula,'00073501');assert.equal(depoisMat.raw.matricula,'FICHA-EQ');assert.equal(depoisMat.raw.matriculaAtual,'00073501');
+ assert.equal(depoisMat.tid,'ANA_PORTAL');assert.equal(depoisMat.qtd,antesMat.qtd);assert.equal(depoisMat.serial,'000123XYZ');assert.equal(depoisMat.contagem,1);
+ for(const [k,v] of Object.entries(campos))assert.equal(depoisMat.raw[k],k==='telegram'?'@'+v:v);
+ assert.equal(depoisMat.raw.nascimento,'1990-01-02');assert.equal(depoisMat.raw.admissao,'2020-02-03');assert.equal(depoisMat.raw.localidade,'interior');
+ await admin.evaluate(async()=>{
+  await __importarRigoroso(['usadas','novas'].map(tipo=>{const a=__itemPortal('PR',tipo,tipo==='novas'?'NOVA-PR':'USADA-PR',tipo==='novas'?5:2,2);a.itens[0].tecNome='ANA PORTAL CORRIGIDA';return a;}));
+ });
+ assert.deepEqual(await admin.evaluate(()=>({k:E.novas[0].k,ref:E.novas[0].ref,tid:E.novas[0].tid,qtd:E.novas[0].qtd})),antesMat);
+ await admin.evaluate(()=>modalPessoa(pessoasEquipe().find(p=>p.matricula==='00073501')));
+ assert.equal(await edit.locator('[name="matricula"]').inputValue(),'00073501');assert.equal(await edit.locator('[name="numero"]').inputValue(),'007');
+ await admin.locator('.modal [data-fechar]').first().click();
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

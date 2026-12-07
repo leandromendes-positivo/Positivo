@@ -407,9 +407,11 @@ service cloud.firestore {
     match /ferias/{id} {
       allow read: if autorizado();
       allow create: if administrador() && feriasValidas(request.resource.data)
+        && !existsAfter(/databases/$(database)/documents/matriculas_pessoas/$(request.resource.data.matricula))
         && request.resource.data.id == id && request.resource.data.versao == 1
         && getAfter(/databases/$(database)/documents/historico_ferias/$(request.resource.data.evento)).data == request.resource.data;
       allow update: if administrador() && feriasValidas(request.resource.data)
+        && !existsAfter(/databases/$(database)/documents/matriculas_pessoas/$(request.resource.data.matricula))
         && request.resource.data.id == id && request.resource.data.versao == resource.data.versao + 1
         && getAfter(/databases/$(database)/documents/historico_ferias/$(request.resource.data.evento)).data == request.resource.data;
       allow delete: if administrador() && exclusaoFeriasValida(

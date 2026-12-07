@@ -11,9 +11,9 @@ function botaoRelacaoTecnico(t, compacto = true) {
 function filtrarTecnicos(D, s = UI.tc) {
   const busca = normBusca(s.busca);
   const excluidos=s.situacao==='excluidos';
-  return D.tecnicos.filter(t => (!!t.cad?.excluido===excluidos)&&(excluidos||t.temDados || s.mostrarSemDados || !!busca)
+  return D.tecnicos.filter(t => (!!t.cad?.excluido===excluidos)&&(excluidos||t.cad.pessoaSincronizada!==false)&&(excluidos||t.cad.pessoaSincronizada===true&&t.cad.pessoaAtiva===true||t.temDados || s.mostrarSemDados || !!busca)
     && (!s.regiao || t.regiao === s.regiao)
-    && (!busca || normBusca(`${t.nome} ${t.nomeOriginal} ${t.telefone} ${t.email}`).includes(busca)));
+    && (!busca || normBusca(`${t.nome} ${t.nomeOriginal} ${t.cad.matriculaAtual||t.cad.matricula||''} ${t.telefone} ${t.email}`).includes(busca)));
 }
 
 function renderTecnicos() {
@@ -29,18 +29,18 @@ function renderTecnicos() {
   const semWhats = D.tecnicos.filter((t) => !t.cad.excluido&&t.temDados && !t.telefone).length;
 
   return `
-    <div class="abas" role="tablist" aria-label="Situação dos cadastros">${[['ativos','Ativos'],['excluidos','Excluídos da relação']].map(([valor,nome])=>`<button class="aba ${(s.situacao||'ativos')===valor?'ativa':''}" role="tab" aria-selected="${(s.situacao||'ativos')===valor}" data-acao="tecnicos-situacao" data-situacao="${valor}">${nome}<span class="contador">${D.tecnicos.filter(t=>(!!t.cad.excluido)===(valor==='excluidos')).length}</span></button>`).join('')}</div>
+    <div class="abas" role="tablist" aria-label="Situação dos cadastros">${[['ativos','Ativos'],['excluidos','Excluídos da relação']].map(([valor,nome])=>`<button class="aba ${(s.situacao||'ativos')===valor?'ativa':''}" role="tab" aria-selected="${(s.situacao||'ativos')===valor}" data-acao="tecnicos-situacao" data-situacao="${valor}">${nome}<span class="contador">${D.tecnicos.filter(t=>(!!t.cad.excluido)===(valor==='excluidos')&&(valor==='excluidos'||t.cad.pessoaSincronizada!==false)).length}</span></button>`).join('')}</div>
     ${semWhats ? `<div class="faixa neutra compacta">${icone("whatsapp")}<div><strong>${plural(semWhats, "técnico está", "técnicos estão")} sem WhatsApp cadastrado</strong><span>Com o número salvo, o botão Cobrar abre a conversa já com a mensagem pronta.</span></div></div>` : ""}
     <div class="barra-filtros">
       <select data-mudar="regiao-tc" aria-label="Região"><option value="">Todas as regiões</option>${D.regioes.map((r) => `<option value="${esc(r)}"${s.regiao === r ? " selected" : ""}>${esc(r)}</option>`).join("")}</select>
-      <label class="busca-campo">${icone("busca")}<input type="search" placeholder="Buscar nome, telefone ou e-mail" value="${esc(s.busca)}" data-digitar="busca-tc" aria-label="Buscar"></label>
+      <label class="busca-campo">${icone("busca")}<input type="search" placeholder="Buscar nome, matrícula, telefone ou e-mail" value="${esc(s.busca)}" data-digitar="busca-tc" aria-label="Buscar"></label>
       ${semDados&&s.situacao!=='excluidos' ? `<label class="check-inline"><input type="checkbox" data-mudar="sem-dados-tc" ${s.mostrarSemDados ? "checked" : ""}> Mostrar ${plural(semDados, "sem peças", "sem peças")} hoje</label>` : ""}
       <button class="btn" data-acao="exportar-tecnicos">${icone("baixar")}Exportar</button>
     </div>
     ${lista.length ? `<div class="tabela-rolagem"><table class="tabela">
       <thead><tr>
         ${thOrdenavel("Nome", "nome", s.ordem, "tc")}
-        <th>Centro de Custo</th><th><span class="contato-whatsapp">${icone("whatsapp")}WhatsApp</span></th>
+        <th>Matrícula</th><th>Centro de Custo</th><th><span class="contato-whatsapp">${icone("whatsapp")}WhatsApp</span></th>
         ${thOrdenavel("Usadas", "usadas", s.ordem, "tc", "num")}<th class="num">RMDF</th>
         ${thOrdenavel("Atrasadas", "atrasadas", s.ordem, "tc", "num")}
         ${thOrdenavel("Mais antiga", "maxDias", s.ordem, "tc", "num")}
@@ -52,6 +52,7 @@ function renderTecnicos() {
       </tr></thead>
       <tbody>${lista.map((t) => `<tr>
         <td><span class="celula-tec">${avatar(t.nome, t.tipo)}<span><button class="link-forte" data-acao="tecnico" data-tid="${esc(t.tid)}">${esc(t.nome)}</button>${t.cad.apelido ? `<small class="sub-celula">${esc(t.nomeOriginal)}</small>` : ""}</span></span></td>
+        <td class="mono">${esc(t.cad.matriculaAtual||t.cad.matricula||"—")}</td>
         <td>${regiaoTag(t.regiao)}<small class="sub-celula">${LOCALIDADES[t.localidade] || LOCALIDADES[""]}</small></td>
         <td>${t.telefone ? `<span class="mono nowrap">${esc(fmtTelefone(t.telefone))}</span>` : `<button class="link" data-acao="editar-tecnico" data-tid="${esc(t.tid)}">Cadastrar</button>`}</td>
         <td class="num">${fmtNum(t.nUsadas)}</td><td class="num">${fmtNum(t.nRmdf)}</td>

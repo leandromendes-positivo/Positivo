@@ -371,7 +371,7 @@ function derivar() {
     t.novasLinhas.push({ ...n, prazo: t.prazoNovas, desc: E.catalogo[n.mat] || "", conta: !ignorados.has(n.tipoEnvio), contagemDesde: inicioContagemNova(n.desde, hoje), dias: diasComPecaNova(n.desde, hoje) });
   }
   // Todos os cadastros continuam disponíveis, inclusive sem peças e com tipo legado.
-  for (const [tid, c] of Object.entries(E.cadastro)) if (!tecs.has(tid) && (E.indice.integridade!==1 || Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,c.regiao)))) tec(tid, c.regiao);
+  for (const [tid, c] of Object.entries(E.cadastro)) if (!tecs.has(tid) && (c.pessoaSincronizada===true&&c.pessoaAtiva===true||E.indice.integridade!==1 || Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,c.regiao)))) tec(tid, c.regiao);
 
   // ---- histórico de devoluções (90 dias)
   const corte90 = somaDias(hoje, -90);
@@ -412,7 +412,7 @@ function derivar() {
     t.porTipo = {};
     for (const n of t.novasLinhas) t.porTipo[n.tipoEnvio] = (t.porTipo[n.tipoEnvio] || 0) + n.qtd;
     if (!t.regiao && t.regioes.size) t.regiao = [...t.regioes][0];
-    t.estoqueConhecido = regioesEstoque.has(t.regiao);
+    t.estoqueConhecido = regioesEstoque.has(t.regiao)&&(!t.cad.pessoaSincronizada||E.indice.integridade!==1||Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(t.tid,t.regiao)));
     t.statusNovas = !t.estoqueConhecido ? "sem_dados" : statusNovas(t.novasQtd, t.meta);
     t.excessoNovas = t.statusNovas === "acima" ? t.novasQtd - t.meta : 0;
 

@@ -197,7 +197,7 @@ function montarDadosPessoa(p,anterior,origem,versao){
  return {...d,matricula:origem,matriculaAtual:d.matricula,versao:versao+1,atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};
 }
 // O identificador da peça e os documentos de equipamento/férias nunca mudam por causa de uma correção cadastral.
-async function salvarPessoa(p,versao=0,original=null){
+async function salvarPessoa(p,versao=0,original=null,opcoes={}){
  exigirAdministrador();
  const nova=chavePessoa(p.matricula),origem=identidadePessoa(original)||nova;
  if(!/^[A-Z0-9_-]{1,40}$/.test(nova)||!/^[A-Z0-9_-]{1,40}$/.test(origem))throw new Error('Informe uma matrícula válida.');
@@ -212,19 +212,10 @@ async function salvarPessoa(p,versao=0,original=null){
   if(destino&&nova!==origem||alias&&alias.pessoa!==origem)throw new Error('Esta matrícula está vinculada a outro colaborador ou reservada no histórico.');
   const d=montarDadosPessoa({...p,matricula:nova},anterior,origem,versao);
   const antes=anterior||original;
-  const identidadeMudou=antes&&(String(antes.nome||'').trim()!==d.nome||antes.regiao!==d.regiao);
-  let cadastro=null;
-  if(identidadeMudou&&antes.area==='tecnico'){
-   const t=Object.entries(cad?.t||{}),porMat=t.filter(([tid,c])=>chavePessoa(c.matricula)===origem);
-   const porNome=t.filter(([tid,c])=>c.regiao===antes.regiao&&chaveTexto(c.nome||'')===chaveTexto(antes.nome||''));
-   const candidatos=porMat.length?porMat:porNome;
-   if(candidatos.length>1||(!porMat.length&&pessoas.some(q=>chavePessoa(q.matricula)!==origem&&q.regiao===antes.regiao&&chaveTexto(q.nome||'')===chaveTexto(antes.nome||''))&&candidatos.length)||candidatos.some(([tid,c])=>c.matricula&&chavePessoa(c.matricula)!==origem))throw new Error('O vínculo operacional é ambíguo. Confira o técnico em Cadastros antes de alterar nome ou Centro de Custo.');
-   if(candidatos.length===1){
-    const [tid,c]=candidatos[0];
-    if(t.some(([outro,v])=>outro!==tid&&v.regiao===d.regiao&&chaveTexto(v.nome||'')===chaveTexto(d.nome)))throw new Error('Já existe outro técnico com esse nome no Centro de Custo selecionado.');
-    cadastro={...cad,t:{...cad.t,[tid]:{...c,nome:d.nome,chave:chaveTexto(d.nome),regiao:d.regiao,matricula:origem}}};
-   }
-  }
+  const fontes=[...pessoas.filter(q=>idCadastroPessoa(q)!==origem),{...d,id:origem}];
+  const plano=planejarSincronizacaoTecnicos(fontes,cad?.t||{},{somenteId:origem,anteriorPessoa:antes,camposOperacionais:opcoes.camposOperacionais});
+  if(opcoes.tid&&plano.vinculos[origem]!==opcoes.tid)throw new Error('O vínculo operacional mudou. Reabra o cadastro.');
+  const cadastro=Object.keys(plano.alteracoes).length?{...cad,t:plano.cadastro}:null;
   return {d,cadastro,alterouMatricula:(anterior?.matriculaAtual||anterior?.matricula||origem)!==nova};
  };
  if(Acesso.modo==='firebase'){
@@ -233,7 +224,14 @@ async function salvarPessoa(p,versao=0,original=null){
    const [snap,rev,reserva,alvo,operacional]=await Promise.all([tx.get(ref),tx.get(controle),tx.get(alias),tx.get(dest),tx.get(cad)]);
    if((rev.data()?.revisao||0)!==revInicial)throw Object.assign(new Error('A relação de colaboradores mudou durante a edição.'),{code:'cadastro_concorrente'});
    const anterior=snap.data()||null,{d,cadastro,alterouMatricula}=preparar(anterior,alvo.data(),reserva.data(),operacional.data());
+   const ciclos=ferias.filter(f=>!f.arquivado&&matCadastro(f.matricula)===origem);
+   const atualizados=await Promise.all(ciclos.map(f=>tx.get(Acesso.fs.doc('ferias/'+f.id))));
+   const planos=planejamentoSincronizacaoFerias([{...d,id:origem}],atualizados.filter(s=>s.exists).map(s=>({...s.data(),id:s.id})));
    tx.set(ref,d);
+   for(const f of planos){
+    const novo={...f.dados,versao:(f.dados.versao||0)+1,evento:crypto.randomUUID(),atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};
+    tx.set(Acesso.fs.doc('ferias/'+f.id),novo);tx.set(Acesso.fs.doc('historico_ferias/'+novo.evento),novo);
+   }
    if(nova!==origem&&!reserva.exists)tx.set(alias,{pessoa:origem,matricula:nova,por:identidadeAtual(),em:carimboServidor()});
    if(alterouMatricula)tx.set(Acesso.fs.doc('historico_matriculas/'+crypto.randomUUID()),{pessoa:origem,anterior:anterior?.matriculaAtual||anterior?.matricula||origem,atual:nova,por:identidadeAtual(),em:carimboServidor()});
    if(cadastro)tx.set(cad,cadastro);
@@ -245,10 +243,11 @@ async function salvarPessoa(p,versao=0,original=null){
   if(nova!==origem&&!reserva)await Armazem.gravar(aliasPath,{pessoa:origem,matricula:nova,por:identidadeAtual(),em:carimboServidor()});
   if(alterouMatricula)await Armazem.gravar('historico_matriculas/'+crypto.randomUUID(),{pessoa:origem,anterior:anterior?.matriculaAtual||anterior?.matricula||origem,atual:nova,por:identidadeAtual(),em:carimboServidor()});
   if(cadastro){await Armazem.gravar('cadastro/tecnicos',cadastro);E.cadastro=cadastro.t;}
+  for(const f of planejamentoSincronizacaoFerias([{...d,id:origem}],ferias)){const novo={...f.dados,versao:(f.dados.versao||0)+1,evento:crypto.randomUUID(),atualizadoEm:carimboServidor(),atualizadoPor:identidadeAtual()};await Armazem.gravar('ferias/'+f.id,novo);await Armazem.gravar('historico_ferias/'+novo.evento,novo);}
  }
  // A transação já foi confirmada: uma falha posterior de atualização da tela não é falha de gravação.
  try {
-  await carregarPessoasPrivadas();
+  await carregarPessoasPrivadas();E.ferias=await Armazem.consultar('ferias',{servidor:true});
   if(Acesso.modo==='firebase'){const [cad,rev]=await Promise.all([Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);E.cadastro=cad?.t||E.cadastro;E.revisaoCadastro=rev?.revisao||0;}
  }catch(e){toast('Cadastro gravado. Não foi possível atualizar a tela; recarregue os dados.','info');}
  if(revisar&&normBusca(UIPessoas.busca)===normBusca(original.matricula))UIPessoas.busca=nova;

@@ -314,7 +314,7 @@ function derivar() {
   const cfg = E.config;
   const prazo = prazoGeral('usadas', cfg);
   const tecs = new Map();
-  const regioesEstoque = new Set(Object.entries(E.indice.arquivos || {}).filter(([chave,ent]) => chave.startsWith('novas:') && ent?.em).map(([chave]) => chave.split(':')[1]));
+  const regioesEstoque = new Set(Object.entries(E.indice.arquivos || {}).filter(([chave,ent]) => chave.startsWith('novas:') && ent?.em && !E.indice.gruposBloqueados?.[chave] && (E.indice.integridade!==1||!!ent.hashRigoroso)).map(([chave]) => chave.split(':')[1]));
 
   function tec(tid, regiao) {
     let t = tecs.get(tid);

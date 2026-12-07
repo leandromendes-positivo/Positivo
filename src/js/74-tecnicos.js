@@ -97,7 +97,7 @@ function renderTecnicos() {
   let lista = filtrarTecnicos(D, s);
   lista = ordenarLista(lista, s.ordem, {
     nome: (t) => t.nome, usadas: (t) => t.nUsadas, rmdf: t=>t.nRmdf, atrasadas: (t) => t.nAtrasadas, maxDias: (t) => t.maxDias,
-    novas: (t) => t.novasQtd, media: (t) => t.mediaDiasDev,
+    novas: (t) => t.novasTodas, media: (t) => t.mediaDiasDev,
   });
   const semDados = tecnicosDaRelacaoAtual(D).filter(t=>!t.temDados).length;
   const semWhats = tecnicosSemWhatsApp(D).length;
@@ -132,7 +132,7 @@ function renderTecnicos() {
         <td class="num">${fmtNum(t.nUsadas)}</td><td class="num">${fmtNum(t.nRmdf)}</td>
         <td class="num ${t.nAtrasadas ? "txt-crit" : ""}">${fmtNum(t.nAtrasadas)}</td>
         <td class="num">${t.retornos.length ? `${t.maxDias} d` : "—"}</td>
-        <td class="num">${t.estoqueConhecido ? fmtNum(t.novasQtd) : "—"}</td>
+        <td class="num">${t.estoqueConhecido ? fmtNum(t.novasTodas) : "—"}</td>
         <td class="num">${t.meta || "Sem limite"}</td>
         <td><button class="botao-prazos" data-acao="editar-prazos" data-tid="${esc(t.tid)}" aria-label="Personalizar prazos de ${esc(t.nome)}"><span>Usadas <strong>${t.prazo} dias</strong>${prazoValido(t.cad.prazoUsadas) !== null ? '<small>próprio</small>' : ''}</span><span>Novas <strong>${t.prazoNovas} dias</strong>${prazoValido(t.cad.prazoNovas) !== null ? '<small>próprio</small>' : ''}</span></button></td>
         <td class="num">${t.mediaDiasDev != null ? `${fmtNum1(t.mediaDiasDev)} d` : "—"}</td>
@@ -156,7 +156,7 @@ function renderFicha(tid) {
     ${kpi({ rotulo: "Usadas e RMDF pendentes", valor: fmtNum(t.nRetornos), sub: t.nVencendo ? `${fmtNum(t.nVencendo)} vencem em breve` : "&nbsp;" })}
     ${kpi({ rotulo: `Atrasadas (+${t.prazo} dias)`, valor: fmtNum(t.nAtrasadas), classe: t.nAtrasadas ? "crit" : "", sub: t.nAguardando ? `${fmtNum(t.nAguardando)} com previsão` : "&nbsp;" })}
     ${kpi({ rotulo: "Peça mais antiga", valor: t.retornos.length ? `${t.maxDias} <small>dias</small>` : "—", sub: t.retornos.length ? `desde ${fmtData(t.retornos[0].dataFT||t.retornos[0].desde)}` : "&nbsp;" })}
-    ${kpi({ rotulo: "Peças novas", valor: t.estoqueConhecido ? fmtNum(t.novasQtd) : "—", classe: t.statusNovas === "acima" ? "grave" : "", sub: `${t.meta ? `limite ${t.meta} · ` : ""}${STATUS_NOVAS[t.statusNovas].rotulo.toLowerCase()}` })}
+    ${kpi({ rotulo: "Peças novas", valor: t.estoqueConhecido ? fmtNum(t.novasTodas) : "—", classe: t.statusNovas === "acima" ? "grave" : "", sub: `${t.estoqueConhecido?`${fmtNum(t.novasQtd)} contam no limite · `:""}${t.meta ? `limite ${t.meta} · ` : ""}${STATUS_NOVAS[t.statusNovas].rotulo.toLowerCase()}` })}
     ${kpi({ rotulo: "Tempo médio de devolução", valor: t.mediaDiasDev != null ? `${fmtNum1(t.mediaDiasDev)} <small>dias</small>` : "—", sub: "últimos 90 dias" })}
     ${kpi({ rotulo: "Devolvidas no prazo", valor: t.noPrazoDev != null ? fmtPct(t.noPrazoDev) : "—", sub: t.devolvidas90 ? `${plural(t.devolvidas90, "peça", "peças")} em 90 dias` : "sem devoluções ainda" })}
   </div>`;
@@ -244,8 +244,8 @@ async function exportarTecnicos() {
     nome: "Técnicos",
     colunas: [{ titulo: "Nome", largura: 30 }, { titulo: "Nome no relatório", largura: 30 }, { titulo: "Centro de Custo", largura: 20 },
       { titulo: "WhatsApp", largura: 16 }, { titulo: "E-mail", largura: 26 }, { titulo: "Usadas pendentes", largura: 10, tipo: "numero" },
-      { titulo: "Peças RMDF", largura: 12, tipo: "numero" }, { titulo: "Atrasadas", largura: 10, tipo: "numero" }, { titulo: "Dias da mais antiga", largura: 10, tipo: "numero" }, { titulo: "Peças novas", largura: 10, tipo: "numero" },
+      { titulo: "Peças RMDF", largura: 12, tipo: "numero" }, { titulo: "Atrasadas", largura: 10, tipo: "numero" }, { titulo: "Dias da mais antiga", largura: 10, tipo: "numero" }, { titulo: "Peças novas (saldo físico)", largura: 18, tipo: "numero" }, { titulo: "Novas para o limite", largura: 18, tipo: "numero" },
       { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Situação do estoque", largura: 16 }, { titulo: "Devolução média (dias)", largura: 10, tipo: "numero" }, { titulo: "Observação", largura: 30 }, { titulo: "Prazo usadas (dias)", largura: 18, tipo: "numero" }, { titulo: "Regra usadas", largura: 16 }, { titulo: "Prazo novas (dias)", largura: 18, tipo: "numero" }, { titulo: "Regra novas", largura: 16 }, { titulo: "Capital / interior", largura: 18 }],
-    linhas: (UI.tc.situacao==='excluidos'?D.tecnicos.filter(t=>t.cad.excluido===true):tecnicosDaRelacaoAtual(D)).map((t) => [t.nome, t.nomeOriginal, t.regiao, fmtTelefone(t.telefone), t.email, t.nUsadas, t.nRmdf, t.nAtrasadas, t.maxDias, t.estoqueConhecido ? t.novasQtd : "", t.meta ? t.meta : "", STATUS_NOVAS[t.statusNovas].rotulo, t.mediaDiasDev != null ? Math.round(t.mediaDiasDev * 10) / 10 : "", t.obs, t.prazo, prazoValido(t.cad.prazoUsadas) !== null ? "Personalizado" : "Geral", t.prazoNovas, prazoValido(t.cad.prazoNovas) !== null ? "Personalizado" : "Geral", LOCALIDADES[t.localidade] || LOCALIDADES[""]]),
+    linhas: (UI.tc.situacao==='excluidos'?D.tecnicos.filter(t=>t.cad.excluido===true):tecnicosDaRelacaoAtual(D)).map((t) => [t.nome, t.nomeOriginal, t.regiao, fmtTelefone(t.telefone), t.email, t.nUsadas, t.nRmdf, t.nAtrasadas, t.maxDias, t.estoqueConhecido ? t.novasTodas : "", t.estoqueConhecido ? t.novasQtd : "", t.meta ? t.meta : "", STATUS_NOVAS[t.statusNovas].rotulo, t.mediaDiasDev != null ? Math.round(t.mediaDiasDev * 10) / 10 : "", t.obs, t.prazo, prazoValido(t.cad.prazoUsadas) !== null ? "Personalizado" : "Geral", t.prazoNovas, prazoValido(t.cad.prazoNovas) !== null ? "Personalizado" : "Geral", LOCALIDADES[t.localidade] || LOCALIDADES[""]]),
   }]);
 }

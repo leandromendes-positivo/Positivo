@@ -50,7 +50,7 @@ function renderEstoque() {
     <thead><tr>
       ${thOrdenavel("Técnico", "nome", s.ordem, "es")}
       <th>Centro de Custo</th>
-      ${thOrdenavel("Peças novas", "novasQtd", s.ordem, "es")}
+      ${thOrdenavel("Novas para o limite", "novasQtd", s.ordem, "es")}
       ${thOrdenavel("Itens", "itens", s.ordem, "es", "num")}
       ${tipos.map((t) => `<th class="num">${esc(t)}</th>`).join("")}
       <th class="num">Limite máximo</th>${thOrdenavel("Excesso", "dif", s.ordem, "es", "num")}<th>Situação</th>
@@ -94,13 +94,13 @@ async function exportarEstoque() {
   const D = derivar();
   const tipos = D.tiposEnvio;
   const tecs = D.tecnicos.filter((t) => t.novasLinhas.length || (t.estoqueConhecido || t.temDados));
-  const resumo = tecs.map((t) => [t.nome, t.regiao, t.estoqueConhecido ? t.novasQtd : "", t.estoqueConhecido ? t.novasItens : "", ...tipos.map((tp) => t.porTipo[tp] || 0), t.meta ? t.meta : "", t.estoqueConhecido && t.meta ? t.excessoNovas : "", STATUS_NOVAS[t.statusNovas].rotulo]);
+  const resumo = tecs.map((t) => [t.nome, t.regiao, t.estoqueConhecido ? t.novasTodas : "", t.estoqueConhecido ? t.novasQtd : "", t.estoqueConhecido ? t.novasItens : "", ...tipos.map((tp) => t.porTipo[tp] || 0), t.meta ? t.meta : "", t.estoqueConhecido && t.meta ? t.excessoNovas : "", STATUS_NOVAS[t.statusNovas].rotulo]);
   const linhas = [];
   for (const t of tecs) for (const n of t.novasLinhas) linhas.push([t.nome, t.regiao, n.mat, n.desc, n.tipoEnvio, n.qtd, n.linhas, n.contagemDesde, n.dias]);
   await exportarExcel(`estoque-novas-${D.hoje}.xlsx`, [
     {
       nome: "Por técnico",
-      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Peças novas (contam no limite)", largura: 12, tipo: "numero" }, { titulo: "Itens", largura: 8, tipo: "numero" },
+      colunas: [{ titulo: "Técnico", largura: 30 }, { titulo: "Centro de Custo", largura: 20 }, { titulo: "Peças novas (saldo físico)", largura: 18, tipo: "numero" }, { titulo: "Peças novas (contam no limite)", largura: 18, tipo: "numero" }, { titulo: "Itens", largura: 8, tipo: "numero" },
         ...tipos.map((tp) => ({ titulo: tp, largura: 11, tipo: "numero" })), { titulo: "Limite máximo", largura: 16, tipo: "numero" }, { titulo: "Excesso", largura: 10, tipo: "numero" }, { titulo: "Situação", largura: 16 }],
       linhas: resumo,
     },

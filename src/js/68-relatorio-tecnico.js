@@ -31,7 +31,7 @@ function dadosPdfTecnico(tid, uf, D = derivar()) {
         prazo:i.prazo, atrasada:dias!==null&&dias>i.prazo,
         nf:i.nf||'', remessa:i.remessa||'', chamado:i.chamado||'', envio:i.tipoEnvio||'', conferencia:i.conferencia||'', problema:futura?'Data futura: confira a origem':!valida?'Data não informada':'' };
     }).sort((a,b)=>(b.dias!==null)-(a.dias!==null)||(b.dias||0)-(a.dias||0)||comparar(a.mat,b.mat));
-    const arquivo=E.indice.arquivos?.[`${tipo}:${uf}`],validado=!cadastroCentralEmUso()||E.indice.integridade!==1||Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,uf));
+    const arquivo=E.indice.arquivos?.[`${tipo}:${uf}`],validado=!E.indice.gruposBloqueados?.[`${tipo}:${uf}`]&&(!cadastroCentralEmUso()||E.indice.integridade!==1||(!!arquivo?.hashRigoroso&&Object.hasOwn(E.indice.autorizados||{},chaveAutorizacaoImportacao(tid,uf))));
     return { tipo,titulo,linhas,quantidade:somar(linhas,i=>i.qtd),conhecido:validado&&!!arquivo?.em||linhas.length>0,atualizadoEm:arquivo?.em||'',arquivo:arquivo?.arquivo||'' };
   });
   return { ...tecnico, hoje:D.hoje,emitido:agoraISO(),grupos,total:grupos.every(g=>g.conhecido)?somar(grupos,g=>g.quantidade):null,

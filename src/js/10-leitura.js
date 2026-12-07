@@ -169,16 +169,17 @@ async function lerRelatorio(arquivo, opcoes = {}) {
   const regiao = (opcoes.regiao || regiaoDoNome(nome) || "").toUpperCase();
   if(rigorosa){
     if(!['PR','SC','RS'].includes(regiao))throw new ErroLeitura('Centro de Custo não autorizado para importação.');
-    if(tipo==='novas'&&(!('tipoEnvio' in mapa)||!('chamado' in mapa)))throw new ErroLeitura('Novas exigem as colunas TIPO e Chamado para identificar PP. Use a exportação integral.');
-    if(tipo==='usadas'&&!('dataFT' in mapa))throw new ErroLeitura('Usadas exigem a coluna Data FT. Nenhum saldo foi alterado.');
+    if(!('chamado' in mapa))avisos.push('Coluna Chamado ausente: saldo será preservado; números não serão inventados.');
+    if(tipo==='novas'&&!('tipoEnvio' in mapa))avisos.push('Coluna Tipo ausente: peças serão mantidas com tipo não informado.');
+    if(tipo==='usadas'&&!('dataFT' in mapa))avisos.push('Coluna Data FT ausente: saldo será mantido; prazo ficará em conferência.');
     if(tipoCab==='novas'&&tipo!=='novas'||tipoCab==='usadas'&&tipo==='novas')throw new ErroLeitura('As colunas não correspondem ao tipo selecionado. Confira a origem do relatório.');
   }
   if (!regiao) {
     throw new ErroLeitura("Não identifiquei a região pelo nome do arquivo. Escolha a região ou renomeie como \"PR Usadas.csv\".", { precisa: "regiao", tipo });
   }
-  if (!rigorosa && !("mat" in mapa) && "matSol" in mapa) { mapa.mat = mapa.matSol; if (!("desc" in mapa) && "descSol" in mapa) mapa.desc = mapa.descSol; }
+  if (!("mat" in mapa) && "matSol" in mapa) { mapa.mat = mapa.matSol; if (!("desc" in mapa) && "descSol" in mapa) mapa.desc = mapa.descSol; }
   if (!("mat" in mapa)) throw new ErroLeitura("O arquivo não tem a coluna de material (Material Enviado).");
-  if (tipo !== "novas" && !("dataFT" in mapa)) avisos.push("Sem a coluna Data FT: os dias serão contados a partir da primeira importação.");
+  if (!rigorosa && tipo !== "novas" && !("dataFT" in mapa)) avisos.push("Sem a coluna Data FT: os dias serão contados a partir da primeira importação.");
 
   const val = (linha, campo) => {
     const j = mapa[campo];

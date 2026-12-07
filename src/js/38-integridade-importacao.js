@@ -45,7 +45,8 @@ function autorizacoesImportacao(pessoas,ferias,cadastro){
   const p=lista[0];autorizados[chaveAutorizacaoImportacao(tid,p.regiao)]=p.matricula;nomes.set(p.regiao+'|'+p.chave,p);
   if(!cadastro?.[tid])novos[tid]={nome:p.nome,chave:p.chave,matricula:p.matricula,regiao:p.regiao,tipo:'tecnico',apelido:'',meta:null,telefone:'',email:'',obs:''};else if(!cadastro[tid].matricula)novos[tid]={matricula:p.matricula};
  }
- return {autorizados,nomes,novos,avisos};
+ const pendentesCadastro=new Set([...porNome.keys()].filter(k=>!nomes.has(k)));
+ return {autorizados,nomes,novos,avisos,pendentesCadastro};
 }
 function dadosPecaRigorosa(i,tipo,p){
  return {tid:p.tid,matricula:p.matricula,regiao:p.regiao,mat:docImportacao(i.mat),nf:docImportacao(i.nf),remessa:docImportacao(i.remessa),chamado:chamadoImportacao(i.chamado),tipoEnvio:String(i.tipoEnvio||(tipo==='novas'?'SEM TIPO':'')).trim().toUpperCase(),dataFT:i.dataFT||'',matSol:docImportacao(i.matSol),qtd:i.qtd};
@@ -53,45 +54,84 @@ function dadosPecaRigorosa(i,tipo,p){
 function identidadePecaRigorosa(i,tipo){
  return JSON.stringify([i.matricula,i.tid,i.regiao,tipo,i.mat,i.nf||'',i.remessa||'',i.chamado||'',i.tipoEnvio||'',tipo==='usadas'?i.dataFT||'':'']);
 }
+// Campos obrigatórios para contar uma unidade: responsável autorizado, material e quantidade.
+// Chamado, NF, remessa, tipo de envio e Data FT são preservados quando disponíveis.
 function motivoLinhaRigorosa(i,tipo){
- if(i.problemaLeitura)return i.problemaLeitura;
- if(!i.mat||!Number.isSafeInteger(i.qtd)||i.qtd<0)return 'Material ou quantidade inválida';
- if(i.qtd===0)return '';
- if(tipo==='novas'&&(!i.tipoEnvio||i.tipoEnvio==='SEM TIPO'))return 'Nova sem tipo de envio identificado';
- if(!i.nf&&!i.remessa&&!i.chamado)return 'Sem NF, remessa ou chamado para distinguir a peça';
- if(tipo==='usadas'&&(!i.dataFT||!/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(i.dataFT)||somaDias(i.dataFT.slice(0,10),0)!==i.dataFT.slice(0,10)||i.dataFT.slice(0,10)>hojeISO()))return 'Usada sem Data FT válida';
- if(ppImportacao(i.tipoEnvio)&&!/^\d{1,32}$/.test(i.chamado||''))return 'PP sem número de chamado válido';
- if([i.mat,i.nf,i.remessa,i.chamado].some(v=>v&&(/^\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(v)||v==='ID_NUMERICO_IMPRECISO'||v.length>120)))return 'Identificador inválido ou em notação científica';
+ if(i.problemaLeitura||!i.mat||i.mat==='0'||i.mat==='ID_NUMERICO_IMPRECISO'||/^\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(i.mat)||!Number.isSafeInteger(i.qtd)||i.qtd<0)return 'Material ou quantidade inválida';
  return '';
 }
+function dataFTValidaImportacao(v){
+ return !!v&&/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(v)&&somaDias(v.slice(0,10),0)===v.slice(0,10)&&v.slice(0,10)<=hojeISO();
+}
+function alertasReferenciaImportacao(i,tipo){
+ const avisos=[],bloqueios=[];
+ const anotar=(texto,bloquear=false)=>{avisos.push(texto);if(bloquear)bloqueios.push(texto);};
+ if(ppImportacao(i.tipoEnvio)&&!i.chamado)anotar('PP sem chamado informado na origem');
+ if(!i.nf&&!i.remessa&&!i.chamado)anotar('Sem NF, remessa ou chamado — identidade física inconclusiva',true);
+ if(tipo==='novas'&&(!i.tipoEnvio||i.tipoEnvio==='SEM TIPO'))anotar('Tipo de envio não informado');
+ if(tipo==='usadas'&&!dataFTValidaImportacao(i.dataFT))anotar('Data FT ausente ou inválida — conferir prazo',true);
+ if([i.nf,i.remessa,i.chamado].some(v=>v&&(/^\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(v)||v==='ID_NUMERICO_IMPRECISO'||v.length>120)))anotar('Documento em formato impreciso — confira na origem',true);
+ return {avisos,bloqueios};
+}
+function assinaturaQuantidadesPorTecnico(linhas){
+ const m=new Map();
+ for(const i of linhas){const k=JSON.stringify([i.tid,i.matricula||'',i.regiao]);m.set(k,(m.get(k)||0)+i.qtd);}
+ return JSON.stringify([...m].sort(([a],[b])=>a.localeCompare(b)));
+}
 async function analisarRelatorioRigoroso(lido,autorizacao){
- const aceitos=[],ignorados=[],pendenciasOrigem=[],grupos=new Map();let reconhecidos=0,zeros=0,qtdOrigem=0,qtdForaCadastro=0,linhasForaCadastro=0,qtdInvalida=0;
+ const aceitos=[],ignorados=[],pendenciasOrigem=[],grupos=new Map(),declarados=[],problemas=[];
+ let reconhecidos=0,zeros=0,qtdOrigem=0,qtdForaCadastro=0,linhasForaCadastro=0,qtdInvalida=0;
  for(const it of lido.itens||[]){
   const qtd=Number.isSafeInteger(it.qtd)&&it.qtd>0?it.qtd:0;qtdOrigem+=qtd;
   if(!Number.isSafeInteger(it.qtd)||it.qtd<0)qtdInvalida++;
-  const p=nomeValidoImportacao(it.tecNome)?autorizacao.nomes.get(lido.regiao+'|'+nomeImportacao(it.tecNome)):null;
-  const rejeitar=(motivo,categoria)=>ignorados.push({linha:it.linhaOrigem||0,tecnico:String(it.tecNome||'').slice(0,120),mat:String(it.mat||'').slice(0,120),qtd,chamado:String(it.chamado||'').slice(0,120),motivo,categoria});
-  if(!p){qtdForaCadastro+=qtd;linhasForaCadastro++;rejeitar('Técnico não autorizado, identificação numérica ou nome divergente','fora_cadastro');continue;}
+  const chave=lido.regiao+'|'+nomeImportacao(it.tecNome);
+  const p=nomeValidoImportacao(it.tecNome)?autorizacao.nomes.get(chave):null;
+  if(!p){
+   if(autorizacao.pendentesCadastro?.has(chave)){problemas.push('Linha '+(it.linhaOrigem||'?')+': técnico ativo sem vínculo inequívoco ('+String(it.tecNome||'')+').');continue;}
+   qtdForaCadastro+=qtd;linhasForaCadastro++;
+   ignorados.push({linha:it.linhaOrigem||0,tecnico:String(it.tecNome||'').slice(0,120),mat:String(it.mat||'').slice(0,120),qtd,chamado:String(it.chamado||'').slice(0,120),motivo:'Técnico não autorizado, identificação numérica ou nome divergente',categoria:'fora_cadastro'});continue;
+  }
   reconhecidos++;
   const i={...it,...dadosPecaRigorosa(it,lido.tipo,p),tecChave:p.chave,tecNome:p.nome};
-  const motivo=motivoLinhaRigorosa(i,lido.tipo);if(motivo){rejeitar(motivo,'pendencia_origem');pendenciasOrigem.push({...i,qtd,motivoOrigem:motivo});continue;}
+  const motivo=motivoLinhaRigorosa(i,lido.tipo);
+  if(motivo){problemas.push('Linha '+(it.linhaOrigem||'?')+' ('+p.nome+'): '+motivo+'.');continue;}
   if(i.qtd===0){zeros++;continue;}
+  const alertas=alertasReferenciaImportacao(i,lido.tipo);
+  i.alertasOrigem=alertas.avisos;i.bloqueiosOrigem=alertas.bloqueios;
+  if(lido.tipo==='usadas'&&!dataFTValidaImportacao(i.dataFT))i.dataFT='';
   i.ref=identidadePecaRigorosa(i,lido.tipo);
+  declarados.push(i);
   if(!grupos.has(i.ref))grupos.set(i.ref,[]);
   grupos.get(i.ref).push(i);
  }
+ if(problemas.length)throw new Error(lido.nome+': '+problemas.slice(0,8).join(' ')+' ('+problemas.length+' linhas a conferir). Nenhum saldo foi alterado; corrija os dados essenciais antes de importar.');
  for(const [ref,lista] of grupos){
-  // Duplicatas indistinguíveis não são somadas: a origem deve informar a quantidade consolidada.
-  if(lista.length>1){for(const i of lista){const motivo='Referência duplicada e indistinguível — conferir quantidade na origem';ignorados.push({linha:i.linhaOrigem||0,tecnico:i.tecNome,mat:i.mat,qtd:i.qtd,chamado:i.chamado,motivo,categoria:'pendencia_origem'});pendenciasOrigem.push({...i,motivoOrigem:motivo});}continue;}
-  const i=lista[0];i.idRef=await assinaturaImportacaoRigorosa(ref);aceitos.push(i);
+  const i={...lista[0],qtd:somar(lista,x=>x.qtd),linhasOrigem:lista.length,alertasOrigem:[...new Set(lista.flatMap(x=>x.alertasOrigem))],bloqueiosOrigem:[...new Set(lista.flatMap(x=>x.bloqueiosOrigem))]};
+  if(!Number.isSafeInteger(i.qtd)||i.qtd<=0)throw new Error('Quantidade consolidada inválida em '+lido.nome+'. Nenhum saldo foi alterado.');
+  if(lista.length>1){i.alertasOrigem.push('Referências iguais consolidadas pela soma das quantidades');i.bloqueiosOrigem.push('Unidades indistinguíveis — conferir movimentação antes de cobrar');}
+  i.idRef=await assinaturaImportacaoRigorosa(ref);aceitos.push(i);
+  // A pendência é uma anotação sobre o saldo existente, nunca uma peça excluída.
+  if(i.alertasOrigem.length)pendenciasOrigem.push({...i,motivoOrigem:i.alertasOrigem.join(' · ')});
  }
  const hashRigoroso=await assinaturaImportacaoRigorosa(aceitos.map(i=>[i.ref,i.qtd]).sort((a,b)=>a[0].localeCompare(b[0])));
- const qtdAceita=somar(aceitos,i=>i.qtd),qtdPendente=somar(pendenciasOrigem,i=>i.qtd);
+ const qtdAceita=somar(aceitos,i=>i.qtd),qtdPendente=somar(pendenciasOrigem,i=>i.qtd),qtdBloqueada=somar(aceitos.filter(i=>i.bloqueiosOrigem.length),i=>i.qtd);
  const motivos={};for(const i of ignorados){const m=motivos[i.motivo]||(motivos[i.motivo]={linhas:0,qtd:0,categoria:i.categoria});m.linhas++;m.qtd+=i.qtd;}
- if(qtdOrigem!==qtdAceita+qtdForaCadastro+qtdPendente)throw new Error('Divergência interna na soma da planilha. Nenhum saldo foi alterado.');
- const conciliacao={qtdOrigem,qtdAceita,qtdForaCadastro,qtdPendente,qtdCadastrados:qtdAceita+qtdPendente,linhasOrigem:(lido.itens||[]).length,linhasAceitas:aceitos.length,linhasForaCadastro,linhasPendentes:pendenciasOrigem.length,linhasQuantidadeInvalida:qtdInvalida,linhasZeradas:zeros,motivos:Object.entries(motivos).map(([motivo,v])=>({motivo,...v}))};
- const bloqueado=!!((lido.itens||[]).length&&!aceitos.length&&!zeros);
- return {...lido,itens:aceitos,ignoradosRigorosos:ignorados,pendenciasOrigem,conciliacao,reconhecidos,zeros,bloqueado,hashRigoroso};
+ for(const i of pendenciasOrigem)for(const motivo of i.alertasOrigem){const m=motivos[motivo]||(motivos[motivo]={linhas:0,qtd:0,categoria:'incluida_com_alerta'});m.linhas+=i.linhasOrigem;m.qtd+=i.qtd;}
+ if(qtdOrigem!==qtdAceita+qtdForaCadastro||assinaturaQuantidadesPorTecnico(declarados)!==assinaturaQuantidadesPorTecnico(aceitos))throw new Error('Divergência interna na soma por técnico de '+lido.nome+'. Nenhum saldo foi alterado.');
+ const porTecnico={};for(const i of aceitos){const t=porTecnico[i.tid]||(porTecnico[i.tid]={matricula:i.matricula,qtd:0,linhas:0,qtdComAlerta:0,qtdBloqueada:0});t.qtd+=i.qtd;t.linhas+=i.linhasOrigem;if(i.alertasOrigem.length)t.qtdComAlerta+=i.qtd;if(i.bloqueiosOrigem.length)t.qtdBloqueada+=i.qtd;}
+ const conciliacao={politica:2,qtdOrigem,qtdAceita,qtdForaCadastro,qtdPendente:0,qtdComAlerta:qtdPendente,qtdBloqueada,qtdCadastrados:qtdAceita,linhasOrigem:(lido.itens||[]).length,linhasAceitas:declarados.length,linhasForaCadastro,linhasPendentes:0,linhasQuantidadeInvalida:qtdInvalida,linhasZeradas:zeros,porTecnico,motivos:Object.entries(motivos).map(([motivo,v])=>({motivo,...v}))};
+ // Um relatório integral contendo apenas responsáveis fora da relação representa zero peças autorizadas.
+ // A confirmação explícita do lote continua obrigatória.
+ return {...lido,itens:aceitos,ignoradosRigorosos:ignorados,pendenciasOrigem,conciliacao,reconhecidos,zeros,bloqueado:false,hashRigoroso};
+}
+// Permite manter o vínculo se um documento opcional for preenchido ou ficar em branco,
+// somente com coincidência documental inequívoca e sem mesclar chamados diferentes.
+function referenciaComplementarImportacao(a,b,tipo){
+ if(a.tid!==b.tid||a.regiao!==b.regiao||a.mat!==b.mat||(a.matricula||b.matricula)!==b.matricula||(a.tipoEnvio||'')!==(b.tipoEnvio||''))return false;
+ if(!a.nf&&!a.remessa||!b.nf&&!b.remessa)return false;
+ if(!(a.nf&&a.nf===b.nf||a.remessa&&a.remessa===b.remessa))return false;
+ for(const k of ['nf','remessa','chamado',...(tipo==='usadas'?['dataFT']:[])])if(a[k]&&b[k]&&a[k]!==b[k])return false;
+ return true;
 }
 function pecaAutorizadaRigorosa(i,autorizados){
  return Object.hasOwn(autorizados||{},chaveAutorizacaoImportacao(i.tid,i.regiao))&&(!i.matricula||autorizados[chaveAutorizacaoImportacao(i.tid,i.regiao)]===i.matricula);
@@ -113,32 +153,39 @@ async function compararFotoRigorosa(lido,hoje,agoraS,lote,foto,autorizacao,revis
   porRef.set(i.ref,i);
  }
  const ativosExtravios=extravios.filter(p=>p.ativo);
- const vistos=new Set(),novasPorRef=new Map();
- for(const i of lido.itens){
-  const ant=porRef.get(i.ref);
+ const vistos=new Set(),novasPorRef=new Map(),antUsados=new Set();
+ const atuais=lido.itens;
+ const livresAnt=[...porRef.values()].filter(x=>!atuais.some(i=>i.ref===x.ref));
+ const livresNovos=atuais.filter(x=>!porRef.has(x.ref));
+ for(const i of atuais){
+  let ant=porRef.get(i.ref);
+  if(!ant){const candidatos=livresAnt.filter(x=>referenciaComplementarImportacao(x,i,tipo));if(candidatos.length===1&&livresNovos.filter(x=>referenciaComplementarImportacao(candidatos[0],x,tipo)).length===1)ant=candidatos[0];}
+  if(ant)antUsados.add(ant.ref);
   const leg=legados.filter(u=>u.tid===i.tid&&u.mat===i.mat&&(tipo==='novas'?u.tipoEnvio===i.tipoEnvio:u.nf===i.nf&&u.remessa===i.remessa&&u.chamado===i.chamado&&(tipo!=='usadas'||(u.dataFT||'')===(i.dataFT||''))));
   const candidato=leg.length===1&&lido.itens.filter(x=>x.tid===i.tid&&x.mat===i.mat&&(tipo==='novas'?x.tipoEnvio===i.tipoEnvio:x.ref===i.ref)).length===1&&leg[0].qtd===i.qtd?leg[0]:null;
   if(candidato)vistos.add(candidato);
-  const historico=revisoes.filter(r=>r.ref===i.ref&&r.motivo==='saida');
+  const historico=revisoes.filter(r=>r.motivo==='saida'&&(r.ref===i.ref||referenciaComplementarImportacao(r,i,tipo)));
   if((!ant&&historico.length)||(ant&&i.qtd>ant.qtd&&historico.length))reentradas.push({tecnico:i.tecNome,regiao:R,tipo,mat:i.mat,chamado:i.chamado,nf:i.nf,remessa:i.remessa,qtd:i.qtd,antes:ant?.qtd||0});
   const continua=ant&&i.qtd<=ant.qtd;
   const episodio=continua?ant.episodio||lote:lote;
   const k=continua?ant.k:'p-'+i.idRef+'-'+episodio;
-  const linha={k,ref:i.ref,idRef:i.idRef,episodio,tid:i.tid,matricula:i.matricula,regiao:R,mat:i.mat,nf:i.nf,remessa:i.remessa,chamado:i.chamado,desde:continua?ant.desde:candidato?.desde||hoje,qtd:i.qtd,
-    ...(tipo==='novas'?{tipoEnvio:i.tipoEnvio,linhas:1}:{dataFT:i.dataFT||null,tipoEnvio:i.tipoEnvio||'',matSol:i.matSol||'',qtdUso:Math.max(i.qtd,ant?.qtdUso||0)})};
+  const linha={k,ref:i.ref,idRef:i.idRef,episodio,tid:i.tid,matricula:i.matricula,regiao:R,mat:i.mat,nf:i.nf,remessa:i.remessa,chamado:i.chamado,desde:continua?ant.desde:candidato?.desde||hoje,qtd:i.qtd,linhasOrigem:i.linhasOrigem||1,alertasOrigem:i.alertasOrigem||[],
+    ...(tipo==='novas'?{tipoEnvio:i.tipoEnvio,linhas:i.linhasOrigem||1}:{dataFT:i.dataFT||null,tipoEnvio:i.tipoEnvio||'',matSol:i.matSol||'',qtdUso:Math.max(i.qtd,ant?.qtdUso||0)})};
   // Perdas legadas ou não atribuíveis a uma referência exata bloqueiam cobrança; nunca redistribuir a perda.
   const perdidas=ativosExtravios.filter(p=>p.tid===i.tid&&p.regiao===R&&p.mat===i.mat&&p.tipo===tipo);
-  if(perdidas.length)linha.bloqueioCobranca='Há extravio ativo deste material; conferir antes de cobrar';
-  novas.push(linha);novasPorRef.set(i.ref,linha);
+  const bloqueios=[...(i.bloqueiosOrigem||[])];if(perdidas.length)bloqueios.push('Há extravio ativo deste material; conferir antes de cobrar');
+  if(bloqueios.length)linha.bloqueioCobranca=bloqueios.join(' · ');
+  novas.push(linha);novasPorRef.set(ant?.ref||i.ref,linha);
  }
  for(const i of legados)if(!vistos.has(i))conferencias.push(dadosSaidaRigorosa(i,tipo,lote,hoje,agoraS,'legado',i.qtd,0));
  for(const [ref,ant] of porRef){
   const saldo=novasPorRef.get(ref)?.qtd||0,qtd=Math.max(0,ant.qtd-saldo);
   // Uma referência incompleta na foto atual não prova que a anterior saiu.
-  const inconclusiva=(lido.pendenciasOrigem||[]).some(i=>i.tid===ant.tid&&(!i.mat||i.mat===ant.mat));
+  const inconclusiva=!!ant.bloqueioCobranca||novasPorRef.get(ref)?.bloqueioCobranca||(!antUsados.has(ref)&&atuais.some(i=>referenciaComplementarImportacao(ant,i,tipo)));
   if(qtd)conferencias.push(dadosSaidaRigorosa(ant,tipo,lote,hoje,agoraS,inconclusiva?'referencia_incompleta_anterior':'saida',qtd,saldo));
  }
- const entradas=novas.filter(i=>!porRef.has(i.ref)).length;
+ if(assinaturaQuantidadesPorTecnico(novas)!==assinaturaQuantidadesPorTecnico(lido.itens))throw new Error('O saldo calculado não corresponde às quantidades por técnico de '+lido.nome+'. Nenhum saldo foi alterado.');
+ const entradas=novas.length-antUsados.size;
  return {linhas:novas,devolvidas:[],movimentos:[],conferencias,reentradas,resumo:{entradas,mantidos:novas.length-entradas,alterados:novas.filter(i=>porRef.has(i.ref)&&porRef.get(i.ref).qtd!==i.qtd).length,saidas:conferencias.filter(i=>i.motivo==='saida').length,saidasQtd:0,saidasDevolvidasQtd:0,saidasConferenciaQtd:somar(conferencias.filter(i=>i.motivo==='saida'),i=>i.qtd),qtd:somar(novas,i=>i.qtd),itens:novas.length,ignoradas:lido.ignoradosRigorosos.length,qtdIgnorada:somar(lido.ignoradosRigorosos,i=>i.qtd)}};
 }
 function pecaCobravelRigorosa(i){

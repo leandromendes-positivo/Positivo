@@ -32,7 +32,8 @@ function autorizacoesImportacao(pessoas,ferias,cadastro){
  for(const [chave,lista] of porNome){
   if(lista.length!==1){avisos.push('Homônimos no mesmo Centro de Custo: '+chave+' (nenhuma associação automática).');continue;}
   const p=lista[0],nome=nomeImportacao(p.nome);
-  const candidatos=Object.entries(cadastro||{}).filter(([tid,c])=>nomeImportacao(c.nome||c.chave||'')===nome&&c.regiao===p.regiao);
+  const candidatos=Object.entries(cadastro||{}).filter(([tid,c])=>central?String(c.pessoaId||'').toUpperCase()===p.matricula:nomeImportacao(c.nome||c.chave||'')===nome&&c.regiao===p.regiao);
+  if(central&&(candidatos.length!==1||!tecnicoNaRelacaoAtual(candidatos[0][0],cadastro))){avisos.push('Técnico sem vínculo operacional ativo e inequívoco: '+chave);continue;}
   if(candidatos.length>1){avisos.push('Cadastro operacional ambíguo: '+chave);continue;}
   const tid=candidatos[0]?.[0]||idSeguro(nome),c=cadastro?.[tid];
   if(c&&(nomeImportacao(c.nome||c.chave||'')!==nome||c.regiao!==p.regiao||c.excluido===true||(c.matricula&&String(c.matricula).toUpperCase()!==p.matricula))){avisos.push('Cadastro operacional divergente ou excluído: '+chave);continue;}

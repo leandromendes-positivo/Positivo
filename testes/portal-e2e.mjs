@@ -293,5 +293,18 @@ try{
   const [p,c,r]=await Promise.all([Armazem.ler('pessoas/WHATS-01',{servidor:true}),Armazem.ler('cadastro/tecnicos',{servidor:true}),Armazem.ler('cadastro/controle_pessoas',{servidor:true})]);return [p.telefone,c.t.WHATS_TESTE.telefone,r.revisao];
  }),['5541912345678','5541912345678',revAntes]);
  await janelaWhats.locator('.modal-topo [data-fechar]').click();
+ // Conferência quantitativa: PP sem chamado não desaparece do diagnóstico nem vira baixa.
+ const resultadoConciliacao=await admin.evaluate(async()=>{
+  const a=__itemPortal('RS','novas','PP-PENDENTE-TESTE',3,19);
+  a.itens[0].tecNome='SEM CORRESPONDENCIA';a.itens[0].tipoEnvio='PP';a.itens[0].chamado='';
+  a.itens.push({...a.itens[0],mat:'BACKUP-VALIDO-TESTE',tipoEnvio:'BACKUP',qtd:5,nf:'NF19B'});
+  a.itens.push({...a.itens[0],tecNome:'999999999',qtd:8});
+  a.linhasLidas=3;
+  const r=await __importarRigoroso([a]),c=(await Armazem.ler('dados/indice',{servidor:true})).conciliacoes['novas:RS'];
+  const docs=await Armazem.consultar('conferencias_importacao',{servidor:true});
+  const pendencias=docs.flatMap(d=>d.itens).filter(i=>i.lote===r.lote&&i.motivo==='referencia_incompleta');
+  irPara('importar');return [c.qtdOrigem,c.qtdAceita,c.qtdForaCadastro,c.qtdPendente,c.qtdCadastrados,pendencias.length,pendencias[0].detalheMotivo, E.novas.some(i=>i.mat==='PP-PENDENTE-TESTE')];
+ });assert.deepEqual(resultadoConciliacao,[16,5,8,3,8,1,'PP sem número de chamado válido',false]);
+ await admin.locator('.conciliacao-importacao').waitFor();
  assert.deepEqual(erros,[]);console.log('Portal E2E: cadastro e vínculo exclusivo, login real no emulador, isolamento por UF, devolução/RMDF, histórico, importação vazia, reversão dos saldos e cadastros, exclusão/reativação e revogação passaram.');
 }finally{await browser.close();await env.cleanup();}

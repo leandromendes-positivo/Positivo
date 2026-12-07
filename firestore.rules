@@ -508,6 +508,7 @@ service cloud.firestore {
       allow read: if administrador();
       allow create: if administrador() && request.resource.data.keys().hasOnly(['doc','evento','destino','comprovante','dataBaixa','condicao','por','em'])
         && request.resource.data.evento.id == id && request.resource.data.evento.status == 'pendente'
+        && request.resource.data.evento.motivo != 'referencia_incompleta'
         && get(/databases/$(database)/documents/conferencias_importacao/$(request.resource.data.doc)).data.itens.hasAny([request.resource.data.evento])
         && request.resource.data.destino in ['devolvida','uso','rmdf','transferencia','extravio','divergencia']
         && (request.resource.data.evento.motivo == 'saida' || request.resource.data.destino == 'divergencia')

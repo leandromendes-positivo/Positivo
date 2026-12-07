@@ -148,12 +148,24 @@ function cartaoFila() {
 
 // Totais completos, não apenas as primeiras 40 linhas ignoradas.
 function painelConciliacaoImportacao(){
- const grupos=Object.entries(E.indice.conciliacoes||{}).sort(([a],[b])=>comparar(a,b));
+ const atuais={...(E.indice.conciliacoes||{})};
+ // Para a foto anterior à conciliação detalhada, exibe somente os totais que foram
+ // efetivamente gravados. Não extrapola a amostra de 40 linhas para o total.
+ for(const [chave,ent] of Object.entries(E.indice.arquivos||{})){
+  if(atuais[chave]||!ent?.lote)continue;
+  const imp=(E.importacoes||[]).find(i=>i.id===ent.lote&&i.integridade===1);
+  const r=imp?.arquivos?.find(r=>r.tipo+':'+r.regiao===chave&&r.hash===ent.hash);
+  if(!r||r.bloqueado||!Number.isSafeInteger(r.qtd)||!Number.isSafeInteger(r.qtdIgnorada))continue;
+  atuais[chave]={qtdOrigem:r.qtd+r.qtdIgnorada,qtdAceita:r.qtd,qtdNaoAceita:r.qtdIgnorada,detalhamentoPendente:true};
+ }
+ const grupos=Object.entries(atuais).filter(([k])=>/^(novas|usadas|rmdf):(PR|SC|RS)$/.test(k)).sort(([a],[b])=>comparar(a,b));
  if(!grupos.length)return '<div class="faixa info compacta"><div><strong>Conciliação das quantidades</strong><span>Reimporte os relatórios integrais atuais para separar o saldo válido, as referências pendentes e os responsáveis fora do cadastro.</span></div></div>';
- const fmt=v=>fmtNum(v||0);
- return '<section class="cartao conciliacao-importacao"><header class="cartao-topo"><div><h2>Conciliação das quantidades importadas</h2><p>Quantidade declarada = aceita + pendente de referência + fora da relação. Pendentes não são estoque validado nem podem ser cobradas.</p></div></header><div class="cartao-corpo"><div class="tabela-rolagem"><table class="tabela compacta"><thead><tr><th>Centro de Custo / Tipo</th><th class="num">Total na planilha</th><th class="num">Fora do cadastro</th><th class="num">Dos técnicos cadastrados</th><th class="num">Referências pendentes</th><th class="num">Saldo aceito</th><th>Conferência</th></tr></thead><tbody>'+grupos.map(([chave,c])=>'<tr><td>'+esc(chave.split(':')[1])+' · '+esc(rotuloTipoPeca(chave.split(':')[0],true))+'</td><td class="num">'+fmt(c.qtdOrigem)+'</td><td class="num">'+fmt(c.qtdForaCadastro)+'</td><td class="num">'+fmt(c.qtdCadastrados)+'</td><td class="num">'+fmt(c.qtdPendente)+'</td><td class="num"><strong>'+fmt(c.qtdAceita)+'</strong></td><td>'+(c.bloqueado?'Grupo suspenso. ':'')+(c.linhasQuantidadeInvalida?c.linhasQuantidadeInvalida+' linhas com quantidade inválida; total parcial. ':'')+'<details><summary>Motivos</summary>'+((c.motivos||[]).map(m=>'<p class="nota">'+esc(m.motivo)+' · '+fmt(m.linhas)+' linhas · '+fmt(m.qtd)+' unidades</p>').join('')||'<p class="nota">Nenhuma diferença.</p>')+'</details></td></tr>').join('')+'<tr><th>Total</th>'+['qtdOrigem','qtdForaCadastro','qtdCadastrados','qtdPendente','qtdAceita'].map(k=>'<td class="num"><strong>'+fmt(somar(grupos,([,c])=>c[k]||0))+'</strong></td>').join('')+'<td>Último relatório de cada grupo</td></tr></tbody></table></div><p class="nota">A tabela soma as quantidades declaradas, não as linhas. Quantidades inválidas exigem correção e não entram na soma.</p></div></section>';
+ const fmt=v=>v==null?'—':fmtNum(v);
+ const naoAceita=c=>c.qtdNaoAceita??((c.qtdForaCadastro||0)+(c.qtdPendente||0));
+ const cols=['qtdOrigem','qtdForaCadastro','qtdCadastrados','qtdPendente','qtdAceita'];
+ const total=k=>grupos.some(([,c])=>c[k]==null)?null:somar(grupos,([,c])=>c[k]);
+ return '<section class="cartao conciliacao-importacao"><header class="cartao-topo"><div><h2>Conciliação das quantidades importadas</h2><p>Quantidade declarada = aceita + não aceita. Referências pendentes não são estoque validado nem podem ser cobradas.</p></div></header><div class="cartao-corpo">'+(grupos.some(([,c])=>c.detalhamentoPendente)?'<p class="nota">Há relatórios da versão anterior: os totais gravados já estão conferidos abaixo. Reimporte os arquivos integrais para detalhar todas as linhas não aceitas por motivo.</p>':'')+'<div class="tabela-rolagem"><table class="tabela compacta"><thead><tr><th>Centro de Custo / Tipo</th><th class="num">Total na planilha</th><th class="num">Fora do cadastro</th><th class="num">Dos técnicos cadastrados</th><th class="num">Referências pendentes</th><th class="num">Saldo aceito</th><th class="num">Não aceitas</th><th>Conferência</th></tr></thead><tbody>'+grupos.map(([chave,c])=>'<tr><td>'+esc(chave.split(':')[1])+' · '+esc(rotuloTipoPeca(chave.split(':')[0],true))+'</td>'+cols.map(k=>'<td class="num">'+(k==='qtdAceita'?'<strong>'+fmt(c[k])+'</strong>':fmt(c[k]))+'</td>').join('')+'<td class="num">'+fmt(naoAceita(c))+'</td><td>'+(c.detalhamentoPendente?'Detalhamento na próxima importação.':(c.bloqueado?'Grupo suspenso. ':'')+(c.linhasQuantidadeInvalida?c.linhasQuantidadeInvalida+' linhas com quantidade inválida; total parcial. ':'')+'<details><summary>Motivos</summary>'+((c.motivos||[]).map(m=>'<p class="nota">'+esc(m.motivo)+' · '+fmt(m.linhas)+' linhas · '+fmt(m.qtd)+' unidades</p>').join('')||'<p class="nota">Nenhuma diferença.</p>')+'</details>')+'</td></tr>').join('')+'<tr><th>Total</th>'+cols.map(k=>'<td class="num"><strong>'+fmt(total(k))+'</strong></td>').join('')+'<td class="num"><strong>'+fmt(somar(grupos,([,c])=>naoAceita(c)))+'</strong></td><td>Último relatório de cada grupo</td></tr></tbody></table></div><p class="nota">A tabela soma as quantidades declaradas, não as linhas. Quantidades inválidas exigem correção e não entram na soma.</p></div></section>';
 }
-
 function cartaoResultado(r) {
   const linhas = r.resultados.map((x) => {
     const usadas = x.tipo === "usadas";
